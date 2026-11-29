@@ -92,6 +92,17 @@ describe("http", () => {
     expect((await fetch(`${base}/tx-approve`, { method: "POST", body: "x".repeat(70_000) })).status).toBe(413);
   });
 
+  it("onboarding never overwrites an existing record", async () => {
+    const frozen = Keypair.random().publicKey();
+    await registry.put({ account: frozen, status: "rejected", residency: "GB", updatedAt: "t" });
+    const r = await fetch(`${base}/onboard?account=${frozen}`, {
+      method: "POST",
+      body: JSON.stringify({ address_country_code: "US", email_address: "x@y.z" }),
+    });
+    expect(r.status).toBe(200);
+    expect(await registry.get(frozen)).toMatchObject({ status: "rejected", residency: "GB", updatedAt: "t" });
+  });
+
   it("rejects onboarding for a bad account or country", async () => {
     expect((await fetch(`${base}/onboard?account=nope`, { method: "POST", body: "{}" })).status).toBe(400);
     const r = await fetch(`${base}/onboard?account=${Keypair.random().publicKey()}`, {

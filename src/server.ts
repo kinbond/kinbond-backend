@@ -67,8 +67,11 @@ async function onboard(
   if (!/^[^@\s]+@[^@\s]+$/.test(email)) return json(res, 400, { error: "email_address is required" });
 
   const { registry } = deps.context();
-  const existing = await registry.get(account);
-  if (existing?.status === "approved") return json(res, 200, { result: "no_further_action_required" });
+  // The action is unauthenticated (see SECURITY.md), so it may only ever
+  // create a record. Overwriting one would let anyone turn a frozen
+  // investor's `rejected` back into `pending`, or change a pending
+  // investor's residency.
+  if (await registry.get(account)) return json(res, 200, { result: "no_further_action_required" });
   // Email is not stored: the register only needs residency to apply the policy.
   await registry.put({
     account,
