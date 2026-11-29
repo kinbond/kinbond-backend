@@ -1,0 +1,219 @@
+{
+  "startedAt": "2026-11-29T08:02:20.391Z",
+  "steps": [
+    {
+      "name": "issuer sets AUTH_REQUIRED | AUTH_REVOCABLE | AUTH_CLAWBACK_ENABLED",
+      "ok": true,
+      "hash": "3e65c3277b69129445bd9595469105e2d83a9035958ac50578d4057db65b8518"
+    },
+    {
+      "name": "admit distributor (trustline -> AUTHORIZED_TO_MAINTAIN_LIABILITIES)",
+      "hash": "70b5b3e9b114d71f7ca2b10890450534c4509aa256f14895390dbb1adcf62f5e"
+    },
+    {
+      "name": "admit alice (trustline -> AUTHORIZED_TO_MAINTAIN_LIABILITIES)",
+      "hash": "1e9820e307c5c34bc6c39a4f2f36ba5d9e86a9f72c7edf4349b29ecbaf24b829"
+    },
+    {
+      "name": "admit bob (trustline -> AUTHORIZED_TO_MAINTAIN_LIABILITIES)",
+      "hash": "773bfacd5e60485f365bd70bf1d003b9479680a8fa6eeb2c3cd1243f11ee7add"
+    },
+    {
+      "name": "issue 100,000 KINB27 to the distributor",
+      "ok": true,
+      "hash": "89502e2940f7aea482f1da21ae9f722a41ca47300a60b30aa867f0d5fd488794"
+    },
+    {
+      "name": "distributor sells 1,000 to alice via the approval server",
+      "verdict": {
+        "status": "revised",
+        "ops": 5
+      },
+      "chain": {
+        "ok": true,
+        "hash": "3ef64121598e9e9817f117a27150c61a4e3b5f779168ce4c1c448f4f53485003"
+      }
+    },
+    {
+      "name": "distributor sells 400 to bob via the approval server",
+      "verdict": {
+        "status": "revised",
+        "ops": 5
+      },
+      "chain": {
+        "ok": true,
+        "hash": "60ef2a02374412390b523deb05bfbb55db1d1c4dd911d2966ce700094cb5a999"
+      }
+    },
+    {
+      "name": "alice transfers 250 to bob via the approval server",
+      "verdict": {
+        "status": "revised",
+        "ops": 5
+      },
+      "chain": {
+        "ok": true,
+        "hash": "9e005d7d94202edf06324c9f895eeb170e9dd7c5ac5f37c841ee51cf3215b78c"
+      }
+    },
+    {
+      "name": "alice -> mallory (not onboarded) is refused by the server",
+      "verdict": {
+        "status": "rejected",
+        "error": "receiver is not an eligible holder of KINB27"
+      }
+    },
+    {
+      "name": "mallory -> anyone is sent to onboarding",
+      "verdict": {
+        "status": "action_required",
+        "message": "complete investor onboarding before transferring KINB27",
+        "action_url": "http://localhost/onboard?account=GDXNRJ5ADI4EZIEJPV3AIDC2MF773U6QTOIWW7IIDI6EZREW4VA3R3JQ",
+        "action_method": "POST",
+        "action_fields": [
+          "address_country_code",
+          "email_address"
+        ]
+      }
+    },
+    {
+      "name": "alice submits a plain payment, skipping the server",
+      "ok": false,
+      "hash": "9d2afdaca911fbed139e029dce84b6bd50a8c5d8323119861d12bcc2401d47f5",
+      "codes": {
+        "transaction": "tx_failed",
+        "operations": [
+          "op_not_authorized"
+        ]
+      }
+    },
+    {
+      "name": "deploy Stellar Asset Contracts",
+      "bondSac": "CDPIU22MXKL7YKDAV6P6MMDUIP7SQNB2DJ34EOLVTQ5WEWC3BBMNT4L3",
+      "kusdSac": "CCMQXESXOV6YIF36MUKBCVRNOEFHOMJXWB5B5UXX52E7R3QYNMIRUVZK"
+    },
+    {
+      "name": "alice calls the bond SAC's transfer directly, skipping the server",
+      "ok": false,
+      "error": [
+        "❌ error: transaction simulation failed: HostError: Error(Contract, #11)"
+      ]
+    },
+    {
+      "name": "authorized() as the SAC reports it for a resting holder",
+      "ok": true,
+      "out": "false"
+    },
+    {
+      "name": "deploy coupon distributor",
+      "dist": "CDK4U3FY5HYTQIPHIA3NOR6UWLJDZALIQMM4MJJ7NOU2FCMQNCWBYO7H"
+    },
+    {
+      "name": "register closed: alice -> bob is refused",
+      "verdict": {
+        "status": "rejected",
+        "error": "register is closed for coupon period 1 until 2026-11-29T09:04:56.418Z; transfers resume after the record date"
+      }
+    },
+    {
+      "name": "snapshot of the closed register",
+      "recordLedger": 5983171,
+      "root": "839a03f44c3e0b8ba30ebea0be0245252541e65cb0d785c7298e6a3ec62db4ac",
+      "total": "420000000",
+      "claims": [
+        {
+          "holder": "GAB5YFFTFBYL2OCA4DUP322BS4QXHAVHM3RPAHHVPZ7VKP6YGPMQJX5L",
+          "amount": "225000000"
+        },
+        {
+          "holder": "GAZVS3HPJ6ZTAOVVOTSQG6OMOLO3PB5CWIQHGCTRHCF3CTPYXQZ3ZOAT",
+          "amount": "195000000"
+        }
+      ],
+      "excluded": [
+        {
+          "holder": "GD4J5UJSHV4PRP7NVVVRCF3LWOMDL5BTWQFYTCQBOJFJISWF4KS4JK2M",
+          "reason": "issuer or distributor inventory"
+        }
+      ]
+    },
+    {
+      "name": "open period 1 (funds the full total from the issuer)",
+      "ok": true,
+      "out": "null",
+      "tx": "5ef67bc1731c132cdeb379ea837f6a484504fae081d74f7cc178b223873f6e41"
+    },
+    {
+      "name": "distributor pushes alice's coupon",
+      "ok": true,
+      "out": "null",
+      "tx": "a9d3fbd32f1975f0419493216166705693d5988dad6fa55e02362adac272830a"
+    },
+    {
+      "name": "distributor pushes bob's coupon",
+      "ok": true,
+      "out": "null",
+      "tx": "b36218816aabf428655387b3f39769cb3624ee4356ac96a0628cf990b1e21cb7"
+    },
+    {
+      "name": "the same claim again is refused",
+      "ok": false,
+      "error": [
+        "❌ error: transaction simulation failed: HostError: Error(Contract, #9)"
+      ]
+    },
+    {
+      "name": "final balances",
+      "alice": {
+        "KUSD": "22.5000000",
+        "bond": {
+          "balance": "750.0000000",
+          "limit": "922337203685.4775807",
+          "buying_liabilities": "0.0000000",
+          "selling_liabilities": "0.0000000",
+          "last_modified_ledger": 5983162,
+          "is_authorized": false,
+          "is_authorized_to_maintain_liabilities": true,
+          "is_clawback_enabled": true,
+          "asset_type": "credit_alphanum12",
+          "asset_code": "KINB27",
+          "asset_issuer": "GDYLLWVWRK4RHKQ7JRNVGXLPZK4OCZIGKDYAELW5WSIQP4GVCLD7OGNT"
+        }
+      },
+      "bob": {
+        "KUSD": "19.5000000",
+        "bond": {
+          "balance": "650.0000000",
+          "limit": "922337203685.4775807",
+          "buying_liabilities": "0.0000000",
+          "selling_liabilities": "0.0000000",
+          "last_modified_ledger": 5983162,
+          "is_authorized": false,
+          "is_authorized_to_maintain_liabilities": true,
+          "is_clawback_enabled": true,
+          "asset_type": "credit_alphanum12",
+          "asset_code": "KINB27",
+          "asset_issuer": "GDYLLWVWRK4RHKQ7JRNVGXLPZK4OCZIGKDYAELW5WSIQP4GVCLD7OGNT"
+        }
+      }
+    }
+  ],
+  "accounts": {
+    "issuer": "GDYLLWVWRK4RHKQ7JRNVGXLPZK4OCZIGKDYAELW5WSIQP4GVCLD7OGNT",
+    "distributor": "GD4J5UJSHV4PRP7NVVVRCF3LWOMDL5BTWQFYTCQBOJFJISWF4KS4JK2M",
+    "alice": "GAB5YFFTFBYL2OCA4DUP322BS4QXHAVHM3RPAHHVPZ7VKP6YGPMQJX5L",
+    "bob": "GAZVS3HPJ6ZTAOVVOTSQG6OMOLO3PB5CWIQHGCTRHCF3CTPYXQZ3ZOAT",
+    "mallory": "GDXNRJ5ADI4EZIEJPV3AIDC2MF773U6QTOIWW7IIDI6EZREW4VA3R3JQ",
+    "usdIssuer": "GAXSLXD2DTQ2EP2SOSHJAM2GOIG5ZJ2H7DBUZDNFBOTGEOVKRGFIBM2D"
+  },
+  "assets": {
+    "bond": "KINB27:GDYLLWVWRK4RHKQ7JRNVGXLPZK4OCZIGKDYAELW5WSIQP4GVCLD7OGNT",
+    "payout": "KUSD:GAXSLXD2DTQ2EP2SOSHJAM2GOIG5ZJ2H7DBUZDNFBOTGEOVKRGFIBM2D"
+  },
+  "contracts": {
+    "bondSac": "CDPIU22MXKL7YKDAV6P6MMDUIP7SQNB2DJ34EOLVTQ5WEWC3BBMNT4L3",
+    "kusdSac": "CCMQXESXOV6YIF36MUKBCVRNOEFHOMJXWB5B5UXX52E7R3QYNMIRUVZK",
+    "couponDistributor": "CDK4U3FY5HYTQIPHIA3NOR6UWLJDZALIQMM4MJJ7NOU2FCMQNCWBYO7H"
+  },
+  "finishedAt": "2026-11-29T08:05:40.766Z"
+}
