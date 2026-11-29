@@ -1,0 +1,103 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { AddressInfo } from "node:net";
+import { Account, Asset, Keypair, Networks, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
+import { serve } from "../src/server.js";
+import { MemoryRegistry } from "../src/registry.js";
+import type { Policy } from "../src/policy.js";
+
+const issuer = Keypair.random();
+const alice = Keypair.random();
+const policy: Policy = {
+  asset: { code: "KINB27", issuer: issuer.publicKey() },
+  distributors: [],
+  allowedResidency: ["GB"],
+  maxHolding: "1000000000000",
+  lockupUntil: "2020-01-01T00:00:00Z",
+  closedRegister: [],
+  maxTxLifetimeSecs: 300,
+  baseFee: 100,
+  actionUrl: "http://x/onboard",
+};
+const registry = new MemoryRegistry();
+let base = "";
+let close = () => {};
+
+beforeAll(async () => {
+  const s = await serve(
+    {
+      context: () => ({
+        policy,
+        registry,
+        ledger: { trustline: async () => ({ balance: 10n ** 12n, authorized: false, maintainLiabilities: true }) },
+        issuer,
+        networkPassphrase: Networks.TESTNET,
+        now: new Date(),
+      }),
+      toml: { networkPassphrase: Networks.TESTNET, approvalServer: "http://x/tx-approve", orgName: "T", name: "T", desc: "T" },
+    },
+    0,
+  );
+  base = `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
+  close = () => s.close();
+});
+afterAll(() => close());
+
+const payTx = () =>
+  new TransactionBuilder(new Account(alice.publicKey(), "1"), { fee: "100", networkPassphrase: Networks.TESTNET })
+    .addOperation(
+      Operation.payment({ destination: Keypair.random().publicKey(), asset: new Asset("KINB27", issuer.publicKey()), amount: "1" }),
+    )
+    .setTimeout(60)
+    .build()
+    .toXDR();
+
+describe("http", () => {
+  it("serves stellar.toml marking the asset regulated, with CORS", async () => {
+    const r = await fetch(`${base}/.well-known/stellar.toml`);
+    expect(r.headers.get("access-control-allow-origin")).toBe("*");
+    const t = await r.text();
+    expect(t).toContain("regulated = true");
+    expect(t).toContain('approval_server = "http://x/tx-approve"');
+    expect(t).toContain(`issuer = "${issuer.publicKey()}"`);
+  });
+
+  it("onboarding records a pending investor, then /tx-approve says pending", async () => {
+    const first = await fetch(`${base}/tx-approve`, { method: "POST", body: JSON.stringify({ tx: payTx() }) });
+    const a = (await first.json()) as { status: string; action_url: string };
+    expect(a.status).toBe("action_required");
+
+    const ob = await fetch(a.action_url.replace("http://x", base), {
+      method: "POST",
+      body: JSON.stringify({ address_country_code: "gb", email_address: "a@example.org" }),
+    });
+    expect(await ob.json()).toMatchObject({ result: "no_further_action_required" });
+    const row = await registry.get(alice.publicKey());
+    expect(row).toMatchObject({ status: "pending", residency: "GB" });
+    expect(JSON.stringify(row)).not.toContain("a@example.org");
+
+    const form = await fetch(`${base}/tx-approve`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ tx: payTx() }),
+    });
+    expect(form.status).toBe(200);
+    expect(await form.json()).toMatchObject({ status: "pending" });
+  });
+
+  it("returns 400 for rejections and malformed bodies", async () => {
+    const r = await fetch(`${base}/tx-approve`, { method: "POST", body: JSON.stringify({ tx: "AAAA" }) });
+    expect(r.status).toBe(400);
+    expect(await r.json()).toMatchObject({ status: "rejected" });
+    expect((await fetch(`${base}/tx-approve`, { method: "POST", body: "[1]" })).status).toBe(400);
+    expect((await fetch(`${base}/tx-approve`, { method: "POST", body: "x".repeat(70_000) })).status).toBe(413);
+  });
+
+  it("rejects onboarding for a bad account or country", async () => {
+    expect((await fetch(`${base}/onboard?account=nope`, { method: "POST", body: "{}" })).status).toBe(400);
+    const r = await fetch(`${base}/onboard?account=${Keypair.random().publicKey()}`, {
+      method: "POST",
+      body: JSON.stringify({ address_country_code: "Britain", email_address: "a@b.c" }),
+    });
+    expect(r.status).toBe(400);
+  });
+});
