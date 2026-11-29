@@ -42,14 +42,22 @@ export class FileRegistry extends MemoryRegistry {
   private constructor(private path: string, seed: Investor[]) {
     super(seed);
   }
-  static async open(path: string): Promise<FileRegistry> {
-    let seed: Investor[] = [];
-    try {
-      seed = JSON.parse(await readFile(path, "utf8")) as Investor[];
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
-    }
-    return new FileRegistry(path, seed);
+  /**
+   * Opens `path`. If it doesn't exist yet and `seedPath` is given, starts from the seed
+   * instead (a hosted demo starts each container from the committed register; see the
+   * README's note on persistence).
+   */
+  static async open(path: string, seedPath?: string): Promise<FileRegistry> {
+    const read = async (p: string): Promise<Investor[] | null> => {
+      try {
+        return JSON.parse(await readFile(p, "utf8")) as Investor[];
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+        return null;
+      }
+    };
+    const rows = (await read(path)) ?? (seedPath ? await read(seedPath) : null) ?? [];
+    return new FileRegistry(path, rows);
   }
   override async put(inv: Investor) {
     await super.put(inv);
