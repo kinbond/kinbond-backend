@@ -1,0 +1,14 @@
+{
+  "asset": { "code": "KINB27", "issuer": "GREPLACEWITHTHEISSUERPUBLICKEYxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+  "distributors": [],
+  "allowedResidency": ["GB", "US", "CA", "DE", "IE", "AE"],
+  "maxHolding": "500000000000",
+  "lockupUntil": "2027-01-01T00:00:00Z",
+  "closedRegister": [
+    { "period": 1, "from": "2027-06-24T00:00:00Z", "to": "2027-07-01T00:00:00Z" },
+    { "period": 2, "from": "2027-12-24T00:00:00Z", "to": "2028-01-01T00:00:00Z" }
+  ],
+  "maxTxLifetimeSecs": 300,
+  "baseFee": 100,
+  "actionUrl": "http://localhost:8008/onboard"
+}
