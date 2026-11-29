@@ -1,0 +1,37 @@
+## Render blueprint: the approval server for the testnet demo bond.
+##
+## Deploy: Render dashboard -> New + -> Blueprint -> this repository. Render asks for the one
+## secret below (KINBOND_ISSUER_SECRET) and never shows it again.
+##
+## The free plan sleeps after 15 minutes without traffic, so the first request after a quiet
+## spell takes up to a minute. Its disk is not persistent: the investor register starts from
+## config/registry.testnet.json on every deploy or restart, and onboarding submissions last
+## until then. A durable register is on the roadmap.
+services:
+  - type: web
+    name: kinbond-backend
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci && npm run build
+    startCommand: node dist/cli/serve.js
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_OPTIONS
+        value: --dns-result-order=ipv4first --network-family-autoselection-attempt-timeout=3000
+      - key: KINBOND_NETWORK
+        value: testnet
+      - key: KINBOND_POLICY
+        value: config/policy.testnet.json
+      - key: KINBOND_REGISTRY_SEED
+        value: config/registry.testnet.json
+      - key: KINBOND_REGISTRY
+        value: data/registry.local.json
+      - key: KINBOND_COUPONS_DIR
+        value: published
+      # The demo bond's issuer key: it signs every approved transfer. Testnet only.
+      - key: KINBOND_ISSUER_SECRET
+        sync: false

@@ -6,6 +6,12 @@ the interface may still change.
 ## [Unreleased]
 
 ### Added
+- Render blueprint (`render.yaml`) and the demo bond's committed config:
+  policy, seed register and published coupon snapshots.
+- `KINBOND_REGISTRY_SEED`: start the register from a seed file when the
+  live one doesn't exist yet.
+- The server takes its public URL from `RENDER_EXTERNAL_URL` when hosted, and
+  points the onboarding link at itself.
 - `GET /coupons` and `GET /coupons/:period[?holder=]` serve published
   coupon snapshots, so a wallet can fetch a holder's claim and proof.
 

@@ -120,9 +120,10 @@ KINBOND_ISSUER_SECRET=S... npm run serve           # :8008
 | `KINBOND_HORIZON` | SDF Horizon for the network |
 | `KINBOND_POLICY` | `config/policy.json` |
 | `KINBOND_REGISTRY` | `data/registry.local.json` |
+| `KINBOND_REGISTRY_SEED` | unset; a register to start from when `KINBOND_REGISTRY` doesn't exist yet |
 | `KINBOND_ISSUER_SECRET` | required; never logged or written |
 | `KINBOND_COUPONS_DIR` | `out`, where `npm run snapshot` writes `coupons-<period>.json` |
-| `KINBOND_PUBLIC_URL` | `http://localhost:$PORT`, used in `stellar.toml` |
+| `KINBOND_PUBLIC_URL` | `RENDER_EXTERNAL_URL` on Render, else `http://localhost:$PORT`; used in `stellar.toml` and the onboarding link |
 
 Endpoints: `POST /tx-approve` (JSON or form-encoded `tx`; 400 on
 `rejected`), `POST /onboard?account=G...`, `GET /coupons` (published periods),
@@ -131,6 +132,30 @@ and proof, which is what a wallet needs to call `claim`),
 `GET /.well-known/stellar.toml`
 (declares `regulated = true`, `approval_server`, `approval_criteria`), and
 `GET /health`. CORS is open, because browser wallets call these directly.
+
+## Deploy on Render
+
+[`render.yaml`](render.yaml) is a Render blueprint for the testnet demo bond.
+It runs a free-plan web service with a `/health` check and the demo's
+committed config: [`config/policy.testnet.json`](config/policy.testnet.json),
+the seed register [`config/registry.testnet.json`](config/registry.testnet.json),
+and the published coupon snapshots in [`published/`](published/).
+
+In the Render dashboard choose **New + → Blueprint** and pick this
+repository. Render asks for `KINBOND_ISSUER_SECRET`, the demo issuer's key,
+and never shows it again. The server works out its public address from
+Render's `RENDER_EXTERNAL_URL`, so `stellar.toml` and the onboarding link
+point at the deployed URL without any extra config.
+
+Free-plan caveats:
+
+- **Waking up.** The service sleeps after 15 minutes idle, so the first
+  request after a quiet spell can take up to a minute.
+- **No durable register.** The disk isn't persistent, so the register
+  restarts from the seed on every deploy or restart. The demo investors
+  stay approved, but onboarding submissions are lost.
+
+A durable register is the next roadmap item.
 
 ## Testnet run
 
