@@ -4,7 +4,7 @@ The [SEP-8](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/se
 approval server for **Kinbond**, a reference stack for diaspora bonds on
 Stellar. It also holds the issuer's operator tools: the investor register
 CLI, and the snapshot that turns a closed register into coupon claims for
-[kinbond-contracts](https://github.com/Ebonnyy/kinbond-contracts).
+[kinbond-contracts](https://github.com/kinbond/kinbond-contracts).
 
 > Testnet reference implementation. Not an offer of securities, not audited.
 > Kinbond does not do KYC: a real issuer plugs its KYC provider in behind
