@@ -1,0 +1,16 @@
+[
+  {
+    "account": "GAB5YFFTFBYL2OCA4DUP322BS4QXHAVHM3RPAHHVPZ7VKP6YGPMQJX5L",
+    "status": "approved",
+    "residency": "GB",
+    "updatedAt": "2026-11-29T00:00:00Z",
+    "note": "demo investor"
+  },
+  {
+    "account": "GAZVS3HPJ6ZTAOVVOTSQG6OMOLO3PB5CWIQHGCTRHCF3CTPYXQZ3ZOAT",
+    "status": "approved",
+    "residency": "US",
+    "updatedAt": "2026-11-29T00:00:00Z",
+    "note": "demo investor"
+  }
+]

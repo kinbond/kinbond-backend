@@ -1,0 +1,33 @@
+{
+  "contract": "CDK4U3FY5HYTQIPHIA3NOR6UWLJDZALIQMM4MJJ7NOU2FCMQNCWBYO7H",
+  "period": 2,
+  "recordLedger": 5983682,
+  "root": "7f0a94ac72039919b7ca822b1a0867d6275b32b4f1b3d4a7f7ba045e4d864f7b",
+  "total": "420000000",
+  "terms": {
+    "couponBps": 600,
+    "periodsPerYear": 2
+  },
+  "claims": [
+    {
+      "holder": "GAB5YFFTFBYL2OCA4DUP322BS4QXHAVHM3RPAHHVPZ7VKP6YGPMQJX5L",
+      "amount": "223500000",
+      "proof": [
+        "67c3046ef65bcce5797098538053d2cf6e8530cb8dc1dfe816b7235c8c877ffb"
+      ]
+    },
+    {
+      "holder": "GAZVS3HPJ6ZTAOVVOTSQG6OMOLO3PB5CWIQHGCTRHCF3CTPYXQZ3ZOAT",
+      "amount": "196500000",
+      "proof": [
+        "7f3fe32cc14592fece6f82d1d59f3cc56f9bde1532eee1b55495fb071ca34ec9"
+      ]
+    }
+  ],
+  "excluded": [
+    {
+      "holder": "GD4J5UJSHV4PRP7NVVVRCF3LWOMDL5BTWQFYTCQBOJFJISWF4KS4JK2M",
+      "reason": "issuer or distributor inventory"
+    }
+  ]
+}

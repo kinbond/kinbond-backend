@@ -1,0 +1,29 @@
+{
+  "asset": {
+    "code": "KINB27",
+    "issuer": "GDYLLWVWRK4RHKQ7JRNVGXLPZK4OCZIGKDYAELW5WSIQP4GVCLD7OGNT"
+  },
+  "distributors": [
+    "GD4J5UJSHV4PRP7NVVVRCF3LWOMDL5BTWQFYTCQBOJFJISWF4KS4JK2M"
+  ],
+  "allowedResidency": [
+    "GB",
+    "US",
+    "CA",
+    "DE",
+    "IE",
+    "AE"
+  ],
+  "maxHolding": "500000000000",
+  "lockupUntil": "2026-01-01T00:00:00Z",
+  "closedRegister": [
+    {
+      "period": 2,
+      "from": "2026-11-29T08:45:07Z",
+      "to": "2026-11-29T09:16:07Z"
+    }
+  ],
+  "maxTxLifetimeSecs": 300,
+  "baseFee": 100,
+  "actionUrl": "http://localhost:8008/onboard"
+}
