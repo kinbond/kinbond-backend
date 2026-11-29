@@ -19,6 +19,17 @@ const policy: Policy = {
   actionUrl: "http://x/onboard",
 };
 const registry = new MemoryRegistry();
+const HOLDER = Keypair.random().publicKey();
+const COUPONS = {
+  contract: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+  period: 1,
+  recordLedger: 10,
+  root: "ab".repeat(32),
+  total: "300",
+  terms: { couponBps: 600, periodsPerYear: 2 },
+  claims: [{ holder: HOLDER, amount: "300", proof: ["cd".repeat(32)] }],
+  excluded: [],
+};
 let base = "";
 let close = () => {};
 
@@ -34,6 +45,10 @@ beforeAll(async () => {
         now: new Date(),
       }),
       toml: { networkPassphrase: Networks.TESTNET, approvalServer: "http://x/tx-approve", orgName: "T", name: "T", desc: "T" },
+      coupons: {
+        periods: async () => [1],
+        get: async (p) => (p === 1 ? COUPONS : undefined),
+      },
     },
     0,
   );
@@ -110,5 +125,15 @@ describe("http", () => {
       body: JSON.stringify({ address_country_code: "Britain", email_address: "a@b.c" }),
     });
     expect(r.status).toBe(400);
+  });
+
+  it("serves coupon snapshots, whole or for one holder", async () => {
+    expect(await (await fetch(`${base}/coupons`)).json()).toEqual({ periods: [1] });
+    expect(await (await fetch(`${base}/coupons/1`)).json()).toMatchObject({ root: COUPONS.root, claims: COUPONS.claims });
+    const one = (await (await fetch(`${base}/coupons/1?holder=${HOLDER}`)).json()) as Record<string, unknown>;
+    expect(one).toMatchObject({ period: 1, root: COUPONS.root, claim: COUPONS.claims[0] });
+    expect(one).not.toHaveProperty("claims");
+    expect((await fetch(`${base}/coupons/2`)).status).toBe(404);
+    expect((await fetch(`${base}/coupons/1?holder=${Keypair.random().publicKey()}`)).status).toBe(404);
   });
 });

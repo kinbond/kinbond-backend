@@ -121,10 +121,14 @@ KINBOND_ISSUER_SECRET=S... npm run serve           # :8008
 | `KINBOND_POLICY` | `config/policy.json` |
 | `KINBOND_REGISTRY` | `data/registry.local.json` |
 | `KINBOND_ISSUER_SECRET` | required; never logged or written |
+| `KINBOND_COUPONS_DIR` | `out`, where `npm run snapshot` writes `coupons-<period>.json` |
 | `KINBOND_PUBLIC_URL` | `http://localhost:$PORT`, used in `stellar.toml` |
 
 Endpoints: `POST /tx-approve` (JSON or form-encoded `tx`; 400 on
-`rejected`), `POST /onboard?account=G...`, `GET /.well-known/stellar.toml`
+`rejected`), `POST /onboard?account=G...`, `GET /coupons` (published periods),
+`GET /coupons/:period[?holder=G...]` (a snapshot, or one holder's claim
+and proof, which is what a wallet needs to call `claim`),
+`GET /.well-known/stellar.toml`
 (declares `regulated = true`, `approval_server`, `approval_criteria`), and
 `GET /health`. CORS is open, because browser wallets call these directly.
 

@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { StrKey } from "@stellar/stellar-sdk";
 import { approve, type Context } from "./sep8.js";
 import { stellarToml, type TomlInfo } from "./toml.js";
+import type { CouponFile } from "./coupons.js";
 
 const MAX_BODY = 64 * 1024;
 
@@ -10,6 +11,13 @@ export interface ServerDeps {
   /** Builds a fresh context per request so `now` is current. */
   context: () => Context;
   toml: TomlInfo;
+  /** Published coupon snapshots, so wallets can fetch a holder's proof. */
+  coupons?: CouponStore;
+}
+
+export interface CouponStore {
+  periods(): Promise<number[]>;
+  get(period: number): Promise<CouponFile | undefined>;
 }
 
 export function makeHandler(deps: ServerDeps) {
@@ -33,6 +41,23 @@ export function makeHandler(deps: ServerDeps) {
         }
         const r = await approve(tx, deps.context());
         return json(res, r.status === "rejected" ? 400 : 200, r);
+      }
+      if (req.method === "GET" && url.pathname === "/coupons") {
+        return json(res, 200, { periods: (await deps.coupons?.periods()) ?? [] });
+      }
+      const cm = /^\/coupons\/(\d{1,9})$/.exec(url.pathname);
+      if (req.method === "GET" && cm) {
+        const file = await deps.coupons?.get(Number(cm[1]));
+        if (!file) return json(res, 404, { error: "no snapshot for that period" });
+        const holder = url.searchParams.get("holder");
+        if (holder) {
+          // Just one holder's claim: what a wallet needs to call claim().
+          const claim = file.claims.find((c) => c.holder === holder);
+          if (!claim) return json(res, 404, { error: "no coupon for that holder in this period" });
+          const { claims: _all, excluded: _ex, ...head } = file;
+          return json(res, 200, { ...head, claim });
+        }
+        return json(res, 200, file);
       }
       if (req.method === "POST" && url.pathname === "/onboard") {
         return onboard(deps, url, await readBody(req), res);

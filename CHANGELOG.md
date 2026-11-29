@@ -5,6 +5,10 @@ the interface may still change.
 
 ## [Unreleased]
 
+### Added
+- `GET /coupons` and `GET /coupons/:period[?holder=]` serve published
+  coupon snapshots, so a wallet can fetch a holder's claim and proof.
+
 ## [0.1.0] - 2026-11-29
 
 ### Added

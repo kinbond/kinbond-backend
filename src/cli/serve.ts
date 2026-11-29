@@ -2,6 +2,7 @@ import { config, issuerKey, loadPolicy } from "../config.js";
 import { horizonLedger } from "../horizon.js";
 import { FileRegistry } from "../registry.js";
 import { serve } from "../server.js";
+import { dirCouponStore } from "../couponStore.js";
 
 const cfg = config();
 const policy = await loadPolicy(cfg.policyPath);
@@ -21,6 +22,7 @@ await serve(
       networkPassphrase: cfg.networkPassphrase,
       now: new Date(),
     }),
+    coupons: dirCouponStore(process.env.KINBOND_COUPONS_DIR ?? "out"),
     toml: {
       networkPassphrase: cfg.networkPassphrase,
       approvalServer: `${publicUrl}/tx-approve`,
