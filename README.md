@@ -1,0 +1,147 @@
+# kinbond-backend
+
+The [SEP-8](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0008.md)
+approval server for **Kinbond**, a reference stack for diaspora bonds on
+Stellar. It also holds the issuer's operator tools: the investor register
+CLI, and the snapshot that turns a closed register into coupon claims for
+[kinbond-contracts](https://github.com/Ebonnyy/kinbond-contracts).
+
+> Testnet reference implementation. Not an offer of securities, not audited.
+> Kinbond does not do KYC: a real issuer plugs its KYC provider in behind
+> the `Registry` interface.
+
+## What it does
+
+The bond is a classic asset with `AUTH_REQUIRED | AUTH_REVOCABLE |
+AUTH_CLAWBACK_ENABLED`. Holders' trustlines rest in
+`AUTHORIZED_TO_MAINTAIN_LIABILITIES`, so they can hold the bond but not move
+it. A wallet that wants to send the bond posts the plain payment to
+`/tx-approve`. If the transfer is allowed, the server returns it **revised**
+into the issuer-signed sandwich:
+
+```
+0  issuer  SetTrustLineFlags(sender,   +AUTHORIZED, -MAINTAIN)
+1  issuer  SetTrustLineFlags(receiver, +AUTHORIZED, -MAINTAIN)
+2  sender  Payment(receiver, KINB27, amount)
+3  issuer  SetTrustLineFlags(receiver, +MAINTAIN, -AUTHORIZED)
+4  issuer  SetTrustLineFlags(sender,   +MAINTAIN, -AUTHORIZED)
+```
+
+The wallet adds the sender's signature and submits. Sending the sandwich
+back is also accepted: the server checks it is exactly what it would have
+built and approves it without adding a second issuer signature, which core
+would reject as `txBAD_AUTH_EXTRA`.
+
+## The rules
+
+| Check | Response |
+|---|---|
+| Sender never onboarded | `action_required`, pointing at `/onboard?account=G...` with SEP-9 fields `address_country_code`, `email_address` |
+| Sender onboarding under review | `pending`, retry in 1 hour |
+| Sender not approved, or resident outside `allowedResidency` | `rejected` |
+| Receiver not eligible, for any reason | `rejected`, with **one message for every reason**, so nobody can use the server to learn a stranger's onboarding status |
+| Before `lockupUntil` | investors can't trade; the distributor can still sell to them |
+| Register closed for a coupon period | `rejected` for everyone, distributor included |
+| Either trustline has neither flag (frozen, or never admitted) | `rejected`. Signing would *authorize* it, quietly unfreezing a frozen holder |
+| Receiver would exceed `maxHolding` | `rejected` (distributors exempt) |
+| Sender short of balance, or a trustline missing | `rejected` before signing |
+
+## What the issuer must never sign
+
+The issuer's signature covers the whole transaction, so the server refuses
+anything it didn't fully check:
+
+- a transaction whose source is the issuer: every op without its own
+  source would run as the issuer
+- any extra op sourced by the issuer, even one that doesn't touch the bond
+  (a test tries an XLM payment out of the issuer's account)
+- DEX offers, path payments through the bond, or two bond payments in one
+  transaction
+- fee bumps (approve the inner transaction), extra preconditions, and
+  revised transactions valid for longer than `maxTxLifetimeSecs`
+
+Each of these is a test in [`test/sep8.test.ts`](test/sep8.test.ts).
+
+## Trustline states
+
+| State | Flags | How it gets there |
+|---|---|---|
+| new | none | investor opens the trustline (the server approves `changeTrust` unchanged) |
+| admitted, at rest | `AUTHORIZED_TO_MAINTAIN_LIABILITIES` | `npm run investor -- approve G... GB` |
+| mid-transfer | `AUTHORIZED` | only inside a sandwich, for one transaction |
+| frozen | none | `npm run investor -- freeze G...` |
+
+"New" and "frozen" look the same on-chain. That is why admitting is a
+separate issuer transaction, and why the server never sandwiches a
+trustline with no flags.
+
+## Coupons
+
+Before each coupon, the policy's `closedRegister` window stops all
+transfers. Inside the window:
+
+```
+npm run snapshot -- --contract C... --period 1 --coupon-bps 600 --per-year 2
+```
+
+This reads every trustline from Horizon. It leaves out issuer and
+distributor inventory, frozen trustlines, and investors who aren't approved.
+It computes each coupon rounded down to the stroop, builds the Merkle tree,
+and writes `out/coupons-1.json` with the root, total and each holder's
+proof. It refuses to run while the register is open. The leaf encoding is
+pinned to the contract's by a test vector both repos assert.
+
+## Run it
+
+```
+npm ci
+npm test                           # 36 tests
+cp config/policy.example.json config/policy.json   # set the issuer and dates
+KINBOND_ISSUER_SECRET=S... npm run serve           # :8008
+```
+
+| Variable | Default |
+|---|---|
+| `KINBOND_NETWORK` | `testnet` (`public` for mainnet) |
+| `KINBOND_HORIZON` | SDF Horizon for the network |
+| `KINBOND_POLICY` | `config/policy.json` |
+| `KINBOND_REGISTRY` | `data/registry.local.json` |
+| `KINBOND_ISSUER_SECRET` | required; never logged or written |
+| `KINBOND_PUBLIC_URL` | `http://localhost:$PORT`, used in `stellar.toml` |
+
+Endpoints: `POST /tx-approve` (JSON or form-encoded `tx`; 400 on
+`rejected`), `POST /onboard?account=G...`, `GET /.well-known/stellar.toml`
+(declares `regulated = true`, `approval_server`, `approval_criteria`), and
+`GET /health`. CORS is open, because browser wallets call these directly.
+
+## Testnet run
+
+`scripts/testnet-demo.ts` plays issuer, distributor, two investors and an
+outsider against this server over HTTP, then pays a coupon through the
+Soroban distributor. The full record is
+[`docs/testnet-run.json`](docs/testnet-run.json). Highlights:
+
+| Step | Result |
+|---|---|
+| Issuer sets `AUTH_REQUIRED \| AUTH_REVOCABLE \| AUTH_CLAWBACK_ENABLED` | [ok](https://stellar.expert/explorer/testnet/tx/3e65c3277b69129445bd9595469105e2d83a9035958ac50578d4057db65b8518) |
+| Issue 100,000 `KINB27` to the distributor (issuer-built sandwich) | [ok](https://stellar.expert/explorer/testnet/tx/89502e2940f7aea482f1da21ae9f722a41ca47300a60b30aa867f0d5fd488794) |
+| Distributor → alice 1,000, via `/tx-approve` | `revised` to 5 ops, [settled](https://stellar.expert/explorer/testnet/tx/3ef64121598e9e9817f117a27150c61a4e3b5f779168ce4c1c448f4f53485003) |
+| Distributor → bob 400, via `/tx-approve` | `revised`, [settled](https://stellar.expert/explorer/testnet/tx/60ef2a02374412390b523deb05bfbb55db1d1c4dd911d2966ce700094cb5a999) |
+| Alice → bob 250, via `/tx-approve` | `revised`, [settled](https://stellar.expert/explorer/testnet/tx/9e005d7d94202edf06324c9f895eeb170e9dd7c5ac5f37c841ee51cf3215b78c) |
+| Alice → mallory (never onboarded) | `rejected`: receiver is not an eligible holder |
+| Mallory → bob | `action_required`, with the onboarding URL |
+| Alice sends a plain payment, **skipping the server** | [failed](https://stellar.expert/explorer/testnet/tx/9d2afdaca911fbed139e029dce84b6bd50a8c5d8323119861d12bcc2401d47f5) with `op_not_authorized` |
+| Alice calls the bond SAC's `transfer`, **skipping the server** | `Error(Contract, #11)` = `BalanceDeauthorizedError` |
+| `SAC.authorized(alice)` while she is at rest | `false` (why the coupon contract can't use it; see kinbond-contracts DESIGN.md) |
+| Register closed, alice → bob | `rejected`: register is closed for coupon period 1 |
+| Snapshot → `open_period` → two pushed claims | [open](https://stellar.expert/explorer/testnet/tx/5ef67bc1731c132cdeb379ea837f6a484504fae081d74f7cc178b223873f6e41), [claim](https://stellar.expert/explorer/testnet/tx/a9d3fbd32f1975f0419493216166705693d5988dad6fa55e02362adac272830a), [claim](https://stellar.expert/explorer/testnet/tx/b36218816aabf428655387b3f39769cb3624ee4356ac96a0628cf990b1e21cb7): 22.50 and 19.50 KUSD |
+| Same claim again | `Error(Contract, #9)` = `AlreadyClaimed` |
+
+Bond issuer `GDYLLWVWRK4RHKQ7JRNVGXLPZK4OCZIGKDYAELW5WSIQP4GVCLD7OGNT`;
+coupon distributor [`CDK4U3FY5HYTQIPHIA3NOR6UWLJDZALIQMM4MJJ7NOU2FCMQNCWBYO7H`](https://stellar.expert/explorer/testnet/contract/CDK4U3FY5HYTQIPHIA3NOR6UWLJDZALIQMM4MJJ7NOU2FCMQNCWBYO7H).
+To run it yourself: `npx tsx scripts/testnet-demo.ts <path to the built wasm>`
+(needs `stellar` CLI 28). Throwaway keys go to the gitignored `out/`.
+
+## License
+
+Apache-2.0
