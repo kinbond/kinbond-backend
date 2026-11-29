@@ -1,3 +1,17 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kinbond/.github/main/profile/kinbond-wordmark-dark.png">
+    <img alt="Kinbond" src="https://raw.githubusercontent.com/kinbond/.github/main/profile/kinbond-wordmark-light.png" width="260">
+  </picture>
+</p>
+
+<p align="center">
+  <a href="https://github.com/kinbond/kinbond-backend/actions/workflows/ci.yml"><img src="https://github.com/kinbond/kinbond-backend/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
+  <img src="https://img.shields.io/badge/SEP--8-approval%20server-0F766E" alt="SEP-8 approval server">
+  <img src="https://img.shields.io/badge/Stellar-testnet-7D00FF" alt="Stellar testnet">
+</p>
+
 # kinbond-backend
 
 The [SEP-8](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0008.md)
