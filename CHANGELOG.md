@@ -1,0 +1,27 @@
+# Changelog
+
+All notable changes to this repository. Versions follow semver; 0.x means
+the interface may still change.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-11-29
+
+### Added
+- SEP-8 approval logic. It revises a plain bond payment into the
+  issuer-signed authorization sandwich, or checks and signs a sandwich sent
+  back without double-signing. It refuses issuer-sourced transactions and
+  operations, DEX trades and path payments through the bond, frozen or
+  unadmitted trustlines, and transfers outside the policy (residency,
+  lockup, holding cap, closed register).
+- HTTP server: `POST /tx-approve`, the onboarding action, and a
+  `stellar.toml` declaring the asset regulated.
+- Investor CLI to admit or freeze holders on-chain and in the register.
+- Coupon snapshot: reads the closed register from Horizon and writes each
+  holder's coupon and Merkle proof.
+- Testnet end-to-end script and its recorded run.
+
+### Fixed
+- The onboarding action could overwrite an existing investor record,
+  turning a frozen investor's `rejected` status back into `pending`. It now
+  only creates records.
