@@ -6,6 +6,11 @@ the interface may still change.
 ## [Unreleased]
 
 ### Added
+- SEP-10 web authentication (`GET`/`POST /auth`) with its own signing key,
+  published in `stellar.toml`. Onboarding requires a token for the account
+  being onboarded, so nobody can onboard an account they don't control.
+  Existing accounts must meet their medium threshold. Challenges are held to
+  their stated expiry, without the SDK's 5-minute grace.
 - Postgres investor register (`DATABASE_URL`) with an append-only audit log
   of every change, enforced by a trigger. Onboarding inserts atomically and
   only when absent, and seeding never overrides an admin decision.

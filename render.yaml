@@ -41,3 +41,9 @@ services:
       # Turns on the /admin API the investor CLI uses. 32+ random characters.
       - key: KINBOND_ADMIN_TOKEN
         sync: false
+      # SEP-10: a dedicated signing key (S..., not the issuer's) and a 32+ character token
+      # secret. With both set, onboarding requires a SEP-10 token.
+      - key: KINBOND_WEB_AUTH_SECRET
+        sync: false
+      - key: KINBOND_JWT_SECRET
+        sync: false

@@ -122,6 +122,25 @@ local work and tests). On Postgres:
 - **Migrations are tracked.** They are versioned in `kinbond_schema` and run
   at startup under an advisory lock.
 
+Onboarding is guarded by **SEP-10** when `KINBOND_WEB_AUTH_SECRET` and
+`KINBOND_JWT_SECRET` are set, as on the hosted demo:
+
+1. The wallet asks `GET /auth?account=G…` for a challenge. It's a
+   sequence-0 transaction, so it can never be submitted, and it's signed by
+   the server's own web-auth key (published as `SIGNING_KEY` in
+   `stellar.toml`), never the issuer key.
+2. The wallet signs it and posts it back to `POST /auth`, and gets a
+   one-hour token.
+3. `POST /onboard` only accepts a token whose subject is the account being
+   onboarded.
+
+An account that already exists on-chain has to meet its own medium
+threshold with its signers, so a multisig account isn't onboarded by one
+key. An account that doesn't exist yet signs with its master key. Signed
+challenges are held to their stated 5-minute expiry, even though the SDK
+would allow 5 more. Muxed accounts, memos and `client_domain` aren't
+supported yet.
+
 Operators manage the register with the investor CLI. Point it at a running
 server's admin API and the server does the on-chain part with its own
 issuer key, so the operator's machine needs neither the key nor the
@@ -143,7 +162,7 @@ have.
 
 ```
 npm ci
-npm test                           # 65 tests (Postgres ones run on PGlite, no database needed)
+npm test                           # 76 tests (Postgres ones run on PGlite, no database needed)
 cp config/policy.example.json config/policy.json   # set the issuer and dates
 KINBOND_ISSUER_SECRET=S... npm run serve           # :8008
 ```
@@ -157,12 +176,14 @@ KINBOND_ISSUER_SECRET=S... npm run serve           # :8008
 | `KINBOND_REGISTRY` | `data/registry.local.json` (the file register, without `DATABASE_URL`) |
 | `KINBOND_REGISTRY_SEED` | unset; accounts to add if missing (Postgres), or the file to start from (file register) |
 | `KINBOND_ADMIN_TOKEN` | unset; at least 32 characters, turns on the `/admin` API |
+| `KINBOND_WEB_AUTH_SECRET` | unset; the SEP-10 signing key (`S…`), must not be the issuer key |
+| `KINBOND_JWT_SECRET` | unset; at least 32 characters. Set both SEP-10 variables or neither; with both, onboarding requires a token |
 | `KINBOND_ISSUER_SECRET` | required; never logged or written |
 | `KINBOND_COUPONS_DIR` | `out`, where `npm run snapshot` writes `coupons-<period>.json` |
 | `KINBOND_PUBLIC_URL` | `RENDER_EXTERNAL_URL` on Render, else `http://localhost:$PORT`; used in `stellar.toml` and the onboarding link |
 
 Endpoints: `POST /tx-approve` (JSON or form-encoded `tx`; 400 on
-`rejected`), `POST /onboard?account=G...`, `GET /coupons` (published periods),
+`rejected`), `GET`/`POST /auth` (SEP-10), `POST /onboard?account=G...`, `GET /coupons` (published periods),
 `GET /coupons/:period[?holder=G...]` (a snapshot, or one holder's claim
 and proof, which is what a wallet needs to call `claim`),
 `GET /.well-known/stellar.toml`
