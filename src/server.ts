@@ -1,5 +1,6 @@
 // HTTP surface: SEP-8 /tx-approve, the onboarding action, and stellar.toml.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { StrKey } from "@stellar/stellar-sdk";
 import { approve, type Context } from "./sep8.js";
 import { stellarToml, type TomlInfo } from "./toml.js";
@@ -13,6 +14,15 @@ export interface ServerDeps {
   toml: TomlInfo;
   /** Published coupon snapshots, so wallets can fetch a holder's proof. */
   coupons?: CouponStore;
+  /** Operator API. Without it every /admin route answers 404. */
+  admin?: AdminDeps;
+}
+
+export interface AdminDeps {
+  /** Bearer token the operator CLI sends. At least 32 characters. */
+  token: string;
+  /** Admit (resting state) or freeze a trustline on-chain; resolves to the tx hash. */
+  setHolderState(account: string, action: "admit" | "freeze"): Promise<string>;
 }
 
 export interface CouponStore {
@@ -59,6 +69,7 @@ export function makeHandler(deps: ServerDeps) {
         }
         return json(res, 200, file);
       }
+      if (url.pathname.startsWith("/admin/")) return admin(deps, req, url, res);
       if (req.method === "POST" && url.pathname === "/onboard") {
         return onboard(deps, url, await readBody(req), res);
       }
@@ -92,19 +103,88 @@ async function onboard(
   if (!/^[^@\s]+@[^@\s]+$/.test(email)) return json(res, 400, { error: "email_address is required" });
 
   const { registry } = deps.context();
-  // The action is unauthenticated (see SECURITY.md), so it may only ever
-  // create a record. Overwriting one would let anyone turn a frozen
-  // investor's `rejected` back into `pending`, or change a pending
-  // investor's residency.
-  if (await registry.get(account)) return json(res, 200, { result: "no_further_action_required" });
-  // Email is not stored: the register only needs residency to apply the policy.
-  await registry.put({
-    account,
-    status: "pending",
-    residency: country,
-    updatedAt: new Date().toISOString(),
-  });
+  // The action is unauthenticated (see SECURITY.md), so it may only ever create a record,
+  // atomically. Overwriting one would let anyone turn a frozen investor's `rejected` back
+  // into `pending`, or change a pending investor's residency. Email is not stored: the
+  // register only needs residency to apply the policy.
+  await registry.create(
+    { account, status: "pending", residency: country, updatedAt: new Date().toISOString() },
+    "onboarding",
+  );
+  // Same answer whether or not a record already existed: no oracle for who is registered.
   return json(res, 200, { result: "no_further_action_required", message: "submitted for review" });
+}
+
+const digest = (s: string) => createHash("sha256").update(s).digest();
+
+function authorized(deps: AdminDeps, req: IncomingMessage): boolean {
+  const m = /^Bearer (.+)$/.exec(req.headers.authorization ?? "");
+  // Comparing digests keeps the comparison constant-time whatever the input length.
+  return !!m && timingSafeEqual(digest(m[1]!), digest(deps.token));
+}
+
+/**
+ * Operator API: list the register, approve or freeze an investor, read the audit log.
+ * Approve and freeze change the trustline on-chain first and only then the register, so
+ * the register never claims a state the chain doesn't have. Browsers can't call it: the
+ * CORS preflight doesn't allow the Authorization header.
+ */
+async function admin(deps: ServerDeps, req: IncomingMessage, url: URL, res: ServerResponse) {
+  const a = deps.admin;
+  if (!a) return json(res, 404, { error: "not found" });
+  if (!authorized(a, req)) return json(res, 401, { error: "unauthorized" });
+  const { registry, policy } = deps.context();
+
+  if (req.method === "GET" && url.pathname === "/admin/investors") {
+    const status = url.searchParams.get("status");
+    const all = await registry.all();
+    return json(res, 200, { investors: status ? all.filter((r) => r.status === status) : all });
+  }
+  if (req.method === "GET" && url.pathname === "/admin/events") {
+    if (!registry.events) return json(res, 501, { error: "this register keeps no audit log" });
+    const account = url.searchParams.get("account") ?? undefined;
+    return json(res, 200, { events: await registry.events(account, Number(url.searchParams.get("limit") ?? 100)) });
+  }
+  const m = /^\/admin\/investors\/(G[A-Z2-7]{55})$/.exec(url.pathname);
+  if (req.method === "POST" && m && StrKey.isValidEd25519PublicKey(m[1]!)) {
+    const account = m[1]!;
+    const body = await readBody(req);
+    const action = body.action;
+    if (action !== "approve" && action !== "freeze") {
+      return json(res, 400, { error: 'action must be "approve" or "freeze"' });
+    }
+    const prev = await registry.get(account);
+    const residency = String(body.residency ?? prev?.residency ?? "").toUpperCase();
+    if (action === "approve" && !/^[A-Z]{2}$/.test(residency)) {
+      return json(res, 400, { error: "approving needs a residency (ISO alpha-2), and none is on file" });
+    }
+    if (action === "approve" && !policy.allowedResidency.includes(residency)) {
+      return json(res, 400, { error: `residency ${residency} is not allowed by the policy` });
+    }
+    const note = typeof body.note === "string" ? body.note.slice(0, 500) : undefined;
+    let tx: string;
+    try {
+      tx = await a.setHolderState(account, action === "approve" ? "admit" : "freeze");
+    } catch (e) {
+      const codes = (e as { response?: { data?: { extras?: { result_codes?: unknown } } } }).response?.data?.extras?.result_codes;
+      return json(res, 409, {
+        error: "the trustline change failed on-chain, so the register was not changed",
+        detail: codes ?? (e as Error).message,
+      });
+    }
+    await registry.put(
+      {
+        account,
+        status: action === "approve" ? "approved" : "rejected",
+        residency,
+        updatedAt: new Date().toISOString(),
+        note: note ?? `${action} tx ${tx}`,
+      },
+      "admin",
+    );
+    return json(res, 200, { account, status: action === "approve" ? "approved" : "rejected", tx });
+  }
+  return json(res, 404, { error: "not found" });
 }
 
 export function serve(deps: ServerDeps, port: number) {

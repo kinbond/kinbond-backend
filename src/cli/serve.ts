@@ -1,6 +1,8 @@
 import { config, issuerKey, loadPolicy } from "../config.js";
 import { horizonLedger } from "../horizon.js";
-import { FileRegistry } from "../registry.js";
+import { openRegistry } from "../openRegistry.js";
+import { setHolderState } from "../issuer-ops.js";
+import { Asset } from "@stellar/stellar-sdk";
 import { serve } from "../server.js";
 import { dirCouponStore } from "../couponStore.js";
 
@@ -13,8 +15,18 @@ const publicUrl = (hosted ?? `http://localhost:${port}`).replace(/\/$/, "");
 const loaded = await loadPolicy(cfg.policyPath);
 // The onboarding link handed to wallets must point at this server, wherever it runs.
 const policy = hosted ? { ...loaded, actionUrl: `${publicUrl}/onboard` } : loaded;
-const registry = await FileRegistry.open(cfg.registryPath, process.env.KINBOND_REGISTRY_SEED);
+const opened = await openRegistry({
+  registryPath: cfg.registryPath,
+  seedPath: process.env.KINBOND_REGISTRY_SEED,
+  databaseUrl: process.env.DATABASE_URL,
+});
+const registry = opened.registry;
 const issuer = issuerKey();
+const adminToken = process.env.KINBOND_ADMIN_TOKEN;
+if (adminToken !== undefined && adminToken.length < 32) {
+  throw new Error("KINBOND_ADMIN_TOKEN must be at least 32 characters");
+}
+const bond = new Asset(policy.asset.code, policy.asset.issuer);
 const ledger = horizonLedger(cfg.horizonUrl, policy.asset.code, policy.asset.issuer);
 
 await serve(
@@ -28,6 +40,15 @@ await serve(
       now: new Date(),
     }),
     coupons: dirCouponStore(process.env.KINBOND_COUPONS_DIR ?? "out"),
+    ...(adminToken
+      ? {
+          admin: {
+            token: adminToken,
+            setHolderState: (holder: string, action: "admit" | "freeze") =>
+              setHolderState({ horizonUrl: cfg.horizonUrl, networkPassphrase: cfg.networkPassphrase, issuer, asset: bond, holder, action }),
+          },
+        }
+      : {}),
     toml: {
       networkPassphrase: cfg.networkPassphrase,
       approvalServer: `${publicUrl}/tx-approve`,
@@ -38,4 +59,10 @@ await serve(
   },
   port,
 );
-console.log(`approval server on :${port} for ${policy.asset.code}:${policy.asset.issuer} (${cfg.network}), public at ${publicUrl}`);
+console.log(
+  `approval server on :${port} for ${policy.asset.code}:${policy.asset.issuer} (${cfg.network}), ` +
+    `public at ${publicUrl}, register: ${opened.kind}, admin API: ${adminToken ? "on" : "off"}`,
+);
+const shutdown = () => void opened.close().finally(() => process.exit(0));
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);
