@@ -10,9 +10,9 @@ What's next, roughly in order. Each item becomes issues when it's picked up.
 - **Delivery versus payment.** Approve a secondary trade as one
   transaction: bond one way, USDC the other, so neither side can walk off
   with both.
-- **Durable register.** Move the register from a JSON file to Postgres or
-  SQLite, with an append-only log of every approval decision (what was
-  asked, what was answered, which policy version).
+- **Log every approval decision.** The register's audit log records who
+  was approved or frozen. Also record each `/tx-approve` answer (the
+  request, the verdict, the policy version) in the same append-only way.
 - **KYC provider adapter.** A `Registry` backed by a real KYC provider,
   through SEP-12, instead of the operator CLI.
 

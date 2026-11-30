@@ -4,9 +4,8 @@
 ## secret below (KINBOND_ISSUER_SECRET) and never shows it again.
 ##
 ## The free plan sleeps after 15 minutes without traffic, so the first request after a quiet
-## spell takes up to a minute. Its disk is not persistent: the investor register starts from
-## config/registry.testnet.json on every deploy or restart, and onboarding submissions last
-## until then. A durable register is on the roadmap.
+## spell takes up to a minute. Its disk is not persistent, so set DATABASE_URL to keep the
+## investor register across deploys; without it the register restarts from the seed.
 services:
   - type: web
     name: kinbond-backend
@@ -34,4 +33,11 @@ services:
         value: published
       # The demo bond's issuer key: it signs every approved transfer. Testnet only.
       - key: KINBOND_ISSUER_SECRET
+        sync: false
+      # Postgres connection string for the investor register. Without it the register is a
+      # file on the free plan's non-persistent disk and resets on every deploy.
+      - key: DATABASE_URL
+        sync: false
+      # Turns on the /admin API the investor CLI uses. 32+ random characters.
+      - key: KINBOND_ADMIN_TOKEN
         sync: false

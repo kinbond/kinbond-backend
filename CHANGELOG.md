@@ -6,6 +6,14 @@ the interface may still change.
 ## [Unreleased]
 
 ### Added
+- Postgres investor register (`DATABASE_URL`) with an append-only audit log
+  of every change, enforced by a trigger. Onboarding inserts atomically and
+  only when absent, and seeding never overrides an admin decision.
+- Admin API (`KINBOND_ADMIN_TOKEN`): list, approve, freeze and read the
+  audit log. Approve and freeze change the trustline on-chain first and
+  leave the register untouched if that fails.
+- The investor CLI drives a remote server's admin API
+  (`KINBOND_ADMIN_URL`), and `investor events` prints the audit log.
 - Render blueprint (`render.yaml`) and the demo bond's committed config:
   policy, seed register and published coupon snapshots.
 - `KINBOND_REGISTRY_SEED`: start the register from a seed file when the

@@ -105,11 +105,45 @@ and writes `out/coupons-1.json` with the root, total and each holder's
 proof. It refuses to run while the register is open. The leaf encoding is
 pinned to the contract's by a test vector both repos assert.
 
+## The register
+
+Who may hold the bond lives in the investor register. It runs on
+**Postgres** when `DATABASE_URL` is set, and on a JSON file otherwise (for
+local work and tests). On Postgres:
+
+- **Every change is logged.** Each change writes the investor row *and* an
+  audit event in one SQL statement, so the log can't miss a change. A
+  trigger refuses any `UPDATE` or `DELETE` on `register_events`.
+- **Onboarding only creates.** It uses `INSERT … ON CONFLICT DO NOTHING`,
+  so a resubmission can't change an existing decision, even when requests
+  race.
+- **The seed never overrides.** `KINBOND_REGISTRY_SEED` adds accounts that
+  are missing, so a redeploy never undoes an admin decision.
+- **Migrations are tracked.** They are versioned in `kinbond_schema` and run
+  at startup under an advisory lock.
+
+Operators manage the register with the investor CLI. Point it at a running
+server's admin API and the server does the on-chain part with its own
+issuer key, so the operator's machine needs neither the key nor the
+database:
+
+```
+export KINBOND_ADMIN_URL=https://kinbond-backend.onrender.com KINBOND_ADMIN_TOKEN=...
+npm run investor -- list pending
+npm run investor -- approve G... GB "KYC ref 1234"   # admits the trustline on-chain, then approves
+npm run investor -- freeze G... "court order 17"     # freezes on-chain, then marks rejected
+npm run investor -- events G...                      # the audit log, newest first
+```
+
+An approval or freeze changes the trustline on-chain *first*. If that fails,
+the register isn't touched, so it never claims a state the chain doesn't
+have.
+
 ## Run it
 
 ```
 npm ci
-npm test                           # 36 tests
+npm test                           # 65 tests (Postgres ones run on PGlite, no database needed)
 cp config/policy.example.json config/policy.json   # set the issuer and dates
 KINBOND_ISSUER_SECRET=S... npm run serve           # :8008
 ```
@@ -119,8 +153,10 @@ KINBOND_ISSUER_SECRET=S... npm run serve           # :8008
 | `KINBOND_NETWORK` | `testnet` (`public` for mainnet) |
 | `KINBOND_HORIZON` | SDF Horizon for the network |
 | `KINBOND_POLICY` | `config/policy.json` |
-| `KINBOND_REGISTRY` | `data/registry.local.json` |
-| `KINBOND_REGISTRY_SEED` | unset; a register to start from when `KINBOND_REGISTRY` doesn't exist yet |
+| `DATABASE_URL` | unset; when set, the register lives in this Postgres database |
+| `KINBOND_REGISTRY` | `data/registry.local.json` (the file register, without `DATABASE_URL`) |
+| `KINBOND_REGISTRY_SEED` | unset; accounts to add if missing (Postgres), or the file to start from (file register) |
+| `KINBOND_ADMIN_TOKEN` | unset; at least 32 characters, turns on the `/admin` API |
 | `KINBOND_ISSUER_SECRET` | required; never logged or written |
 | `KINBOND_COUPONS_DIR` | `out`, where `npm run snapshot` writes `coupons-<period>.json` |
 | `KINBOND_PUBLIC_URL` | `RENDER_EXTERNAL_URL` on Render, else `http://localhost:$PORT`; used in `stellar.toml` and the onboarding link |
@@ -132,6 +168,16 @@ and proof, which is what a wallet needs to call `claim`),
 `GET /.well-known/stellar.toml`
 (declares `regulated = true`, `approval_server`, `approval_criteria`), and
 `GET /health`. CORS is open, because browser wallets call these directly.
+
+With `KINBOND_ADMIN_TOKEN` set there is also an admin API, which needs
+`Authorization: Bearer <token>`:
+
+- `GET /admin/investors[?status=]`
+- `POST /admin/investors/:account` with `{"action": "approve"|"freeze", "residency"?, "note"?}`
+- `GET /admin/events[?account=]`
+
+Browsers can't call it, because the CORS preflight doesn't allow the
+`Authorization` header.
 
 ## Deploy on Render
 
@@ -155,11 +201,9 @@ Free-plan caveats:
 
 - **Waking up.** The service sleeps after 15 minutes idle, so the first
   request after a quiet spell can take up to a minute.
-- **No durable register.** The disk isn't persistent, so the register
-  restarts from the seed on every deploy or restart. The demo investors
-  stay approved, but onboarding submissions are lost.
-
-A durable register is the next roadmap item.
+- **The register needs `DATABASE_URL`.** The free plan's disk isn't
+  persistent. Without a database, the register restarts from the seed on
+  every deploy and onboarding submissions are lost.
 
 ## Testnet run
 
