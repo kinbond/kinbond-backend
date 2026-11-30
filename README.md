@@ -205,6 +205,12 @@ Free-plan caveats:
   persistent. Without a database, the register restarts from the seed on
   every deploy and onboarding submissions are lost.
 
+The demo's register is a free Render Postgres in the same region. **Render
+deletes free databases 30 days after creation**, so this one expires on
+**2026-12-30** unless it's upgraded or the data is moved to another
+Postgres. Moving it means a `pg_dump` / `pg_restore` and a new
+`DATABASE_URL`; nothing in the code changes.
+
 ## Testnet run
 
 `scripts/testnet-demo.ts` plays issuer, distributor, two investors and an
