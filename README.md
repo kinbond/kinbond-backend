@@ -135,6 +135,10 @@ and proof, which is what a wallet needs to call `claim`),
 
 ## Deploy on Render
 
+The demo bond's approval server runs at
+**[kinbond-backend.onrender.com](https://kinbond-backend.onrender.com/.well-known/stellar.toml)**,
+and the [investor portal](https://kinbond-frontend.vercel.app) uses it.
+
 [`render.yaml`](render.yaml) is a Render blueprint for the testnet demo bond.
 It runs a free-plan web service with a `/health` check and the demo's
 committed config: [`config/policy.testnet.json`](config/policy.testnet.json),
