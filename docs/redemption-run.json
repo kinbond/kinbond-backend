@@ -1,0 +1,128 @@
+{
+  "startedAt": "2026-11-30T11:06:33.493Z",
+  "steps": [
+    {
+      "name": "issue 750 to alice and 650 to bob, both left at rest",
+      "tx": "f10c08d5af3e152cb49f404f4882b4cda14001491489b2c608b062aef8711c40"
+    },
+    {
+      "name": "deploy redemption contract",
+      "redemption": "CDXRTRM3KOWUL5OJDQADTQGEOPV7QMRQBHLGC2XMC3DDMA3YRPWZYGJN",
+      "bondSac": "CBXEVENGNBGFPOCYYDSGVAMAGDCZPQZSFV2WAC5NISC4HOASJXK5Q62T",
+      "usdSac": "CCWPXRBUUDQRWMGGWGHXUYZFMTH7X3BFU5BMIJQYN7ZGFBTTPQ5CODEP"
+    },
+    {
+      "name": "issuer hands the bond SAC admin to the redemption contract",
+      "ok": true,
+      "out": "",
+      "tx": "07d74f55de0d776db205b49ec568f5e1eaf7afe8139cfa8c10236025b63ab657"
+    },
+    {
+      "name": "contract reports ready",
+      "ok": true,
+      "out": "true"
+    },
+    {
+      "name": "issuer funds 1,400 KUSD of principal",
+      "ok": true,
+      "out": "null",
+      "tx": "6475217fd3fc95aa40be188fec76279040aeb5afda5b6434c4db5abdf8c9f58f"
+    },
+    {
+      "name": "alice tries to redeem before maturity",
+      "ok": false,
+      "out": "",
+      "error": [
+        "❌ error: transaction simulation failed: HostError: Error(Contract, #3)"
+      ]
+    },
+    {
+      "name": "alice redeems at maturity (one call: authorize, burn, back to rest, pay)",
+      "ok": true,
+      "out": "\"7500000000\"",
+      "tx": "b29bc5e1e270e73ffbea741d0a1b142224eeb96a7afe23ea3cfef93bc9d2bdec"
+    },
+    {
+      "name": "alice's trustline after redeeming, from Horizon",
+      "balance": "0.0000000",
+      "is_authorized": false,
+      "is_authorized_to_maintain_liabilities": true,
+      "KUSD": "750.0000000"
+    },
+    {
+      "name": "bob does nothing; the admin tries to claw back before the grace period ends",
+      "ok": false,
+      "out": "",
+      "error": [
+        "❌ error: transaction simulation failed: HostError: Error(Contract, #4)"
+      ]
+    },
+    {
+      "name": "after the grace period the admin claws bob's bond back into escrow",
+      "ok": true,
+      "out": "\"6500000000\"",
+      "tx": "3bf22a6277076d74f6702e863097cc79593b7154cad35c9325ff0d959714b3b8"
+    },
+    {
+      "name": "bob's escrow",
+      "ok": true,
+      "out": "\"6500000000\""
+    },
+    {
+      "name": "the issuer pushes bob's escrow to him (anyone may; it only pays bob)",
+      "ok": true,
+      "out": "\"6500000000\"",
+      "tx": "889aaa3356ad45cd830daa27e51baf04621900bde4fa83be754fe41e381ff1e6"
+    },
+    {
+      "name": "claiming again",
+      "ok": false,
+      "out": "",
+      "error": [
+        "❌ error: transaction simulation failed: HostError: Error(Contract, #7)"
+      ]
+    },
+    {
+      "name": "final state",
+      "alice": {
+        "bond": "0.0000000",
+        "KUSD": "750.0000000"
+      },
+      "bob": {
+        "bond": "0.0000000",
+        "KUSD": "650.0000000",
+        "bond_trustline_clawback_enabled": true
+      },
+      "total_retired": "\"14000000000\"",
+      "available": "\"0\""
+    },
+    {
+      "name": "hand the SAC admin back to the issuer",
+      "ok": true,
+      "out": "null",
+      "tx": "b8406c4327198318dfef110b293beb986e45799fda5f33970e918ecd392b54a4"
+    },
+    {
+      "name": "contract no longer ready",
+      "ok": true,
+      "out": "false"
+    }
+  ],
+  "accounts": {
+    "issuer": "GCFJGPI5IM5XDUGM7UUI3OEV6UWHHQ7SHHYZGFGGFO5D432LQ7ACS4IB",
+    "alice": "GBP7H2K2JBO3UKM5DFLPV3WS6A4SPVZNLOERSMRUOOXY7PHHODEIJKYW",
+    "bob": "GCXEO6N3H4CBVY2TLW25OWNXAG34BQHX3NB3GTDNPHUONT262CX67EMD",
+    "usdIssuer": "GDZ6QVWRIX3U2LYOWHG56MSQELQPDNRY7NPZKOPV5YHJYVDSGFTK3FDB"
+  },
+  "contracts": {
+    "bondSac": "CBXEVENGNBGFPOCYYDSGVAMAGDCZPQZSFV2WAC5NISC4HOASJXK5Q62T",
+    "usdSac": "CCWPXRBUUDQRWMGGWGHXUYZFMTH7X3BFU5BMIJQYN7ZGFBTTPQ5CODEP",
+    "redemption": "CDXRTRM3KOWUL5OJDQADTQGEOPV7QMRQBHLGC2XMC3DDMA3YRPWZYGJN"
+  },
+  "terms": {
+    "maturity": "2026-11-30T11:09:01.000Z",
+    "forceAfter": "2026-11-30T11:11:01.000Z",
+    "face": "1/1"
+  },
+  "finishedAt": "2026-11-30T11:12:29.318Z"
+}
