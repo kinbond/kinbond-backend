@@ -5,6 +5,7 @@ import { StrKey } from "@stellar/stellar-sdk";
 import { approve, type Context } from "./sep8.js";
 import { stellarToml, type TomlInfo } from "./toml.js";
 import type { CouponFile } from "./coupons.js";
+import { AuthError, authenticatedAccount, challenge, token, type WebAuthConfig } from "./webauth.js";
 
 const MAX_BODY = 64 * 1024;
 
@@ -16,6 +17,11 @@ export interface ServerDeps {
   coupons?: CouponStore;
   /** Operator API. Without it every /admin route answers 404. */
   admin?: AdminDeps;
+  /**
+   * SEP-10. With it, /auth issues tokens and onboarding requires one for the account
+   * being onboarded. Without it /auth answers 404 and onboarding is open (local work).
+   */
+  webAuth?: WebAuthConfig;
 }
 
 export interface AdminDeps {
@@ -34,9 +40,15 @@ export function makeHandler(deps: ServerDeps) {
   return async (req: IncomingMessage, res: ServerResponse) => {
     // SEP-1 and SEP-8 both expect browser wallets to call these directly.
     res.setHeader("Access-Control-Allow-Origin", "*");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
     try {
       const url = new URL(req.url ?? "/", "http://local");
+      // Browser wallets send a SEP-10 token to /onboard, so it may carry Authorization.
+      // /admin may not: the operator CLI isn't a browser, and no web page should be able
+      // to drive the admin API with a token it somehow holds.
+      res.setHeader(
+        "Access-Control-Allow-Headers",
+        url.pathname.startsWith("/admin/") ? "Content-Type" : "Content-Type, Authorization",
+      );
       if (req.method === "OPTIONS") return send(res, 204, "");
       if (req.method === "GET" && url.pathname === "/.well-known/stellar.toml") {
         const ctx = deps.context();
@@ -70,8 +82,9 @@ export function makeHandler(deps: ServerDeps) {
         return json(res, 200, file);
       }
       if (url.pathname.startsWith("/admin/")) return admin(deps, req, url, res);
+      if (url.pathname === "/auth") return auth(deps, req, url, res);
       if (req.method === "POST" && url.pathname === "/onboard") {
-        return onboard(deps, url, await readBody(req), res);
+        return onboard(deps, req, url, await readBody(req), res);
       }
       return json(res, 404, { error: "not found" });
     } catch (e) {
@@ -89,6 +102,7 @@ export function makeHandler(deps: ServerDeps) {
  */
 async function onboard(
   deps: ServerDeps,
+  req: IncomingMessage,
   url: URL,
   body: Record<string, unknown>,
   res: ServerResponse,
@@ -96,6 +110,10 @@ async function onboard(
   const account = url.searchParams.get("account") ?? "";
   if (!StrKey.isValidEd25519PublicKey(account)) {
     return json(res, 400, { error: "account query parameter must be a G... address" });
+  }
+  // With SEP-10 on, only the account's own key holder may onboard it.
+  if (deps.webAuth && authenticatedAccount(deps.webAuth, req.headers.authorization) !== account) {
+    return json(res, 401, { error: "authenticate this account with SEP-10 (GET /auth) and send the token" });
   }
   const country = String(body.address_country_code ?? "").toUpperCase();
   const email = String(body.email_address ?? "");
@@ -113,6 +131,33 @@ async function onboard(
   );
   // Same answer whether or not a record already existed: no oracle for who is registered.
   return json(res, 200, { result: "no_further_action_required", message: "submitted for review" });
+}
+
+/** SEP-10: GET a challenge for ?account=, POST it back signed for a token. */
+async function auth(deps: ServerDeps, req: IncomingMessage, url: URL, res: ServerResponse) {
+  const w = deps.webAuth;
+  if (!w) return json(res, 404, { error: "not found" });
+  if (req.method === "GET") {
+    const account = url.searchParams.get("account") ?? "";
+    if (!StrKey.isValidEd25519PublicKey(account)) {
+      return json(res, 400, { error: "account must be a G... address (muxed accounts and memos are not supported)" });
+    }
+    if (url.searchParams.has("memo") || url.searchParams.has("client_domain")) {
+      return json(res, 400, { error: "memo and client_domain are not supported" });
+    }
+    return json(res, 200, { transaction: challenge(w, account), network_passphrase: w.networkPassphrase });
+  }
+  if (req.method === "POST") {
+    const body = await readBody(req);
+    if (typeof body.transaction !== "string") return json(res, 400, { error: "missing transaction" });
+    try {
+      return json(res, 200, { token: (await token(w, body.transaction)).token });
+    } catch (e) {
+      if (e instanceof AuthError) return json(res, 400, { error: e.message });
+      throw e;
+    }
+  }
+  return json(res, 405, { error: "method not allowed" });
 }
 
 const digest = (s: string) => createHash("sha256").update(s).digest();

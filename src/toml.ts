@@ -7,6 +7,9 @@ export interface TomlInfo {
   orgName: string;
   name: string;
   desc: string;
+  /** SEP-10, when enabled. */
+  webAuthEndpoint?: string;
+  signingKey?: string;
 }
 
 const q = (s: string) => JSON.stringify(s); // TOML basic strings share JSON escaping
@@ -19,6 +22,9 @@ export function stellarToml(policy: Policy, info: TomlInfo): string {
     "The register closes before each coupon record date.";
   return [
     `NETWORK_PASSPHRASE = ${q(info.networkPassphrase)}`,
+    ...(info.webAuthEndpoint && info.signingKey
+      ? [`WEB_AUTH_ENDPOINT = ${q(info.webAuthEndpoint)}`, `SIGNING_KEY = ${q(info.signingKey)}`]
+      : []),
     "",
     "[DOCUMENTATION]",
     `ORG_NAME = ${q(info.orgName)}`,
