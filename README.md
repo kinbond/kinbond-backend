@@ -191,6 +191,8 @@ committed config: [`config/policy.testnet.json`](config/policy.testnet.json),
 the seed register [`config/registry.testnet.json`](config/registry.testnet.json),
 and the published coupon snapshots in [`published/`](published/).
 
+Pushes to `main` deploy automatically through Render's GitHub app.
+
 In the Render dashboard choose **New + → Blueprint** and pick this
 repository. Render asks for `KINBOND_ISSUER_SECRET`, the demo issuer's key,
 and never shows it again. The server works out its public address from
