@@ -16,10 +16,13 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@stellar/stellar-sdk": "17.4.0"
+    "@stellar/stellar-sdk": "17.4.0",
+    "pg": "8.23.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.5.16",
     "@types/node": "26.6.6",
+    "@types/pg": "8.23.1",
     "tsx": "4.23.15",
     "typescript": "7.0.2",
     "vitest": "5.1.1"
