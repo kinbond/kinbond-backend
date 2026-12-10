@@ -7,6 +7,7 @@ import { PgRegistry, type Sql } from "./pgRegistry.js";
 export interface OpenedRegistry {
   registry: Registry;
   kind: "postgres" | "file";
+  check(): Promise<boolean>;
   close(): Promise<void>;
 }
 
@@ -17,8 +18,36 @@ export async function openRegistry(opts: { registryPath: string; seedPath?: stri
     const pool = new pg.Pool({ connectionString: opts.databaseUrl, max: 5, idleTimeoutMillis: 30_000 });
     pool.on("error", (e) => console.error("postgres pool error:", e.message));
     const registry = await PgRegistry.open(pool as unknown as Sql, seed);
-    return { registry, kind: "postgres", close: () => pool.end() };
+    const check = async (): Promise<boolean> => {
+      try {
+        await Promise.race([
+          pool.query("select 1"),
+          new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), 3000)),
+        ]);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    return { registry, kind: "postgres", check, close: () => pool.end() };
   }
   const registry = await FileRegistry.open(opts.registryPath, opts.seedPath);
-  return { registry, kind: "file", close: async () => {} };
+  const check = async (): Promise<boolean> => {
+    try {
+      await readFile(opts.registryPath, "utf8");
+      return true;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") {
+        if (!opts.seedPath) return true;
+        try {
+          await readFile(opts.seedPath, "utf8");
+          return true;
+        } catch {
+          return false;
+        }
+      }
+      return false;
+    }
+  };
+  return { registry, kind: "file", check, close: async () => {} };
 }

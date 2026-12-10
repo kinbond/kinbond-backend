@@ -1,5 +1,5 @@
 import { config, issuerKey, loadPolicy } from "../config.js";
-import { horizonLedger } from "../horizon.js";
+import { checkHorizon, horizonLedger } from "../horizon.js";
 import { openRegistry } from "../openRegistry.js";
 import { setHolderState } from "../issuer-ops.js";
 import { Asset, Keypair } from "@stellar/stellar-sdk";
@@ -65,6 +65,10 @@ await serve(
       now: new Date(),
     }),
     coupons: dirCouponStore(process.env.KINBOND_COUPONS_DIR ?? "out"),
+    health: {
+      register: () => opened.check(),
+      horizon: () => checkHorizon(cfg.horizonUrl),
+    },
     ...(webAuth ? { webAuth } : {}),
     ...(adminToken
       ? {
