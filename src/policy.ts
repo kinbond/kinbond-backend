@@ -1,3 +1,5 @@
+import { fromStroops } from "./amount.js";
+
 // The issuer's transfer rules, loaded from a JSON file so an operator can
 // read and review them without reading code.
 
@@ -52,4 +54,24 @@ export function validatePolicy(p: Policy): Policy {
   if (!(p.maxTxLifetimeSecs > 0 && p.maxTxLifetimeSecs <= 3600)) bad("maxTxLifetimeSecs in (0, 3600]");
   if (!(Number.isInteger(p.baseFee) && p.baseFee >= 100)) bad("baseFee >= 100");
   return p;
+}
+
+export interface PublicPolicy {
+  asset: { code: string; issuer: string };
+  allowedResidency: string[];
+  maxHolding: string;
+  lockupUntil: string;
+  closedRegister: ClosedWindow[];
+  closedNow: boolean;
+}
+
+export function publicPolicy(policy: Policy, now: Date): PublicPolicy {
+  return {
+    asset: { code: policy.asset.code, issuer: policy.asset.issuer },
+    allowedResidency: [...policy.allowedResidency],
+    maxHolding: fromStroops(BigInt(policy.maxHolding)),
+    lockupUntil: policy.lockupUntil,
+    closedRegister: policy.closedRegister.map((w) => ({ ...w })),
+    closedNow: closedWindowAt(policy, now) !== undefined,
+  };
 }

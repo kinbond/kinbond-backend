@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { createHash, timingSafeEqual } from "node:crypto";
 import { StrKey } from "@stellar/stellar-sdk";
 import { approve, type Context } from "./sep8.js";
+import { publicPolicy } from "./policy.js";
 import { stellarToml, type TomlInfo } from "./toml.js";
 import type { CouponFile } from "./coupons.js";
 import { AuthError, authenticatedAccount, challenge, token, type WebAuthConfig } from "./webauth.js";
@@ -55,6 +56,10 @@ export function makeHandler(deps: ServerDeps) {
         return send(res, 200, stellarToml(ctx.policy, deps.toml), "text/plain; charset=utf-8");
       }
       if (req.method === "GET" && url.pathname === "/health") return json(res, 200, { ok: true });
+      if (req.method === "GET" && url.pathname === "/policy") {
+        const ctx = deps.context();
+        return json(res, 200, publicPolicy(ctx.policy, ctx.now));
+      }
       if (req.method === "POST" && url.pathname === "/tx-approve") {
         const body = await readBody(req);
         const tx = body.tx;
