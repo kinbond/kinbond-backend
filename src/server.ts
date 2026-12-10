@@ -22,6 +22,13 @@ export interface ServerDeps {
    * being onboarded. Without it /auth answers 404 and onboarding is open (local work).
    */
   webAuth?: WebAuthConfig;
+  /** Optional dependency checks for GET /health?deep=1. */
+  health?: DeepHealthDeps;
+}
+
+export interface DeepHealthDeps {
+  register(): Promise<boolean>;
+  horizon(): Promise<boolean>;
 }
 
 export interface AdminDeps {
@@ -54,7 +61,25 @@ export function makeHandler(deps: ServerDeps) {
         const ctx = deps.context();
         return send(res, 200, stellarToml(ctx.policy, deps.toml), "text/plain; charset=utf-8");
       }
-      if (req.method === "GET" && url.pathname === "/health") return json(res, 200, { ok: true });
+      if (req.method === "GET" && url.pathname === "/health") {
+        if (url.searchParams.get("deep") !== "1") return json(res, 200, { ok: true });
+        const check = async (fn?: () => Promise<boolean>): Promise<boolean> => {
+          if (!fn) return false;
+          try {
+            return await fn();
+          } catch {
+            return false;
+          }
+        };
+        const [register, horizon] = await Promise.all([
+          deps.health
+            ? check(deps.health.register)
+            : deps.context().registry.all().then(() => true, () => false),
+          check(deps.health?.horizon),
+        ]);
+        const ok = register && horizon;
+        return json(res, ok ? 200 : 503, { ok, register, horizon });
+      }
       if (req.method === "POST" && url.pathname === "/tx-approve") {
         const body = await readBody(req);
         const tx = body.tx;

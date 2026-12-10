@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { Account, Asset, Keypair, Networks, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 import { serve } from "../src/server.js";
+import { checkHorizon } from "../src/horizon.js";
 import { MemoryRegistry } from "../src/registry.js";
 import type { Policy } from "../src/policy.js";
 
@@ -125,6 +127,63 @@ describe("http", () => {
       body: JSON.stringify({ address_country_code: "Britain", email_address: "a@b.c" }),
     });
     expect(r.status).toBe(400);
+  });
+
+  it("keeps plain /health cheap and checks dependencies on /health?deep=1", async () => {
+    const plain = await fetch(`${base}/health`);
+    expect(plain.status).toBe(200);
+    expect(await plain.json()).toEqual({ ok: true });
+
+    let horizonStatus = 200;
+    const horizonStub = createServer((_req, res) => {
+      res.writeHead(horizonStatus, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ history_latest_ledger: 1 }));
+    });
+    await new Promise<void>((resolve) => horizonStub.listen(0, () => resolve()));
+    const horizonUrl = `http://127.0.0.1:${(horizonStub.address() as AddressInfo).port}`;
+
+    let registerHealthy = true;
+    const s2 = await serve(
+      {
+        context: () => ({
+          policy,
+          registry,
+          ledger: { trustline: async () => null },
+          issuer,
+          networkPassphrase: Networks.TESTNET,
+          now: new Date(),
+        }),
+        toml: { networkPassphrase: Networks.TESTNET, approvalServer: "http://x/tx-approve", orgName: "T", name: "T", desc: "T" },
+        health: {
+          register: async () => {
+            if (!registerHealthy) throw new Error("db down");
+            return true;
+          },
+          horizon: () => checkHorizon(horizonUrl, 1000),
+        },
+      },
+      0,
+    );
+    try {
+      const b2 = `http://127.0.0.1:${(s2.address() as AddressInfo).port}`;
+      const healthy = await fetch(`${b2}/health?deep=1`);
+      expect(healthy.status).toBe(200);
+      expect(await healthy.json()).toEqual({ ok: true, register: true, horizon: true });
+
+      registerHealthy = false;
+      const badReg = await fetch(`${b2}/health?deep=1`);
+      expect(badReg.status).toBe(503);
+      expect(await badReg.json()).toEqual({ ok: false, register: false, horizon: true });
+
+      registerHealthy = true;
+      horizonStatus = 500;
+      const badHorizon = await fetch(`${b2}/health?deep=1`);
+      expect(badHorizon.status).toBe(503);
+      expect(await badHorizon.json()).toEqual({ ok: false, register: true, horizon: false });
+    } finally {
+      s2.close();
+      horizonStub.close();
+    }
   });
 
   it("serves coupon snapshots, whole or for one holder", async () => {

@@ -77,3 +77,13 @@ export async function latestLedger(horizonUrl: string): Promise<number> {
   const root = (await res.json()) as { history_latest_ledger: number };
   return root.history_latest_ledger;
 }
+
+/** Lightweight Horizon reachability check with a short timeout for /health?deep=1. */
+export async function checkHorizon(horizonUrl: string, timeoutMs = 3000): Promise<boolean> {
+  try {
+    const res = await fetch(`${horizonUrl}/`, { signal: AbortSignal.timeout(timeoutMs) });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
