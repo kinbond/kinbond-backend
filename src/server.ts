@@ -180,15 +180,43 @@ async function admin(deps: ServerDeps, req: IncomingMessage, url: URL, res: Serv
   if (!authorized(a, req)) return json(res, 401, { error: "unauthorized" });
   const { registry, policy } = deps.context();
 
+  const parseLimit = (raw: string | null, fallback = 100): number => {
+    if (raw === null || raw === "") return fallback;
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(Math.max(Math.trunc(n), 1), 500);
+  };
   if (req.method === "GET" && url.pathname === "/admin/investors") {
-    const status = url.searchParams.get("status");
-    const all = await registry.all();
-    return json(res, 200, { investors: status ? all.filter((r) => r.status === status) : all });
+    const status = url.searchParams.get("status") ?? undefined;
+    const limit = parseLimit(url.searchParams.get("limit"), 100);
+    const after = url.searchParams.get("after") ?? undefined;
+    if (registry.allPage) {
+      return json(res, 200, await registry.allPage({ status, limit, after }));
+    }
+    let rows = (await registry.all())
+      .filter((r) => !status || r.status === status)
+      .sort((a, b) => (a.account < b.account ? -1 : a.account > b.account ? 1 : 0));
+    if (after) rows = rows.filter((r) => r.account > after);
+    const hasMore = rows.length > limit;
+    const page = hasMore ? rows.slice(0, limit) : rows;
+    return json(res, 200, {
+      investors: page,
+      ...(hasMore && page.length > 0 ? { next: page[page.length - 1]!.account } : {}),
+    });
   }
   if (req.method === "GET" && url.pathname === "/admin/events") {
     if (!registry.events) return json(res, 501, { error: "this register keeps no audit log" });
     const account = url.searchParams.get("account") ?? undefined;
-    return json(res, 200, { events: await registry.events(account, Number(url.searchParams.get("limit") ?? 100)) });
+    const limit = parseLimit(url.searchParams.get("limit"), 100);
+    const afterRaw = url.searchParams.get("after");
+    const after = afterRaw !== null && afterRaw !== "" && Number.isInteger(Number(afterRaw)) ? Number(afterRaw) : undefined;
+    const rows = await registry.events(account, limit + 1, after);
+    const hasMore = rows.length > limit;
+    const page = hasMore ? rows.slice(0, limit) : rows;
+    return json(res, 200, {
+      events: page,
+      ...(hasMore && page.length > 0 ? { next: String(page[page.length - 1]!.id) } : {}),
+    });
   }
   const m = /^\/admin\/investors\/(G[A-Z2-7]{55})$/.exec(url.pathname);
   if (req.method === "POST" && m && StrKey.isValidEd25519PublicKey(m[1]!)) {

@@ -41,8 +41,10 @@ export interface Registry {
    */
   create(inv: Investor, actor?: string): Promise<boolean>;
   all(): Promise<Investor[]>;
+  /** Optional keyset-paginated investor list ordered by account ascending. */
+  allPage?(opts: { status?: string; limit: number; after?: string }): Promise<{ investors: Investor[]; next?: string }>;
   /** The audit log, newest first, if this store keeps one. */
-  events?(account?: string, limit?: number): Promise<RegisterEvent[]>;
+  events?(account?: string, limit?: number, after?: number): Promise<RegisterEvent[]>;
 }
 
 export const actionFor = (status: InvestorStatus): RegisterAction =>

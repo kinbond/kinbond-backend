@@ -40,12 +40,64 @@ async function api<T>(method: string, path: string, body?: unknown): Promise<T> 
 }
 
 if (remote) {
+  const parseListArgs = (args: (string | undefined)[]) => {
+    let filter: string | undefined;
+    let limit: number | undefined;
+    const clean = args.filter((x): x is string => x !== undefined);
+    for (let i = 0; i < clean.length; i++) {
+      const cur = clean[i]!;
+      if (cur === "--limit") {
+        const n = Number(clean[++i]);
+        if (!Number.isInteger(n) || n < 1) usage();
+        limit = n;
+      } else if (cur.startsWith("--limit=")) {
+        const n = Number(cur.slice("--limit=".length));
+        if (!Number.isInteger(n) || n < 1) usage();
+        limit = n;
+      } else if (!filter) {
+        filter = cur;
+      }
+    }
+    return { filter, limit };
+  };
   if (cmd === "list") {
-    const q = a1 ? `?status=${encodeURIComponent(a1)}` : "";
-    (await api<{ investors: Investor[] }>("GET", `/admin/investors${q}`)).investors.forEach((r) => console.log(row(r)));
+    const { filter: status, limit: maxTotal } = parseListArgs([a1, a2, ...rest]);
+    let after: string | undefined;
+    let printed = 0;
+    for (;;) {
+      const params = new URLSearchParams();
+      if (status) params.set("status", status);
+      const pageLimit = maxTotal !== undefined ? Math.min(500, maxTotal - printed) : 500;
+      params.set("limit", String(pageLimit));
+      if (after) params.set("after", after);
+      const page = await api<{ investors: Investor[]; next?: string }>("GET", `/admin/investors?${params.toString()}`);
+      for (const r of page.investors) {
+        console.log(row(r));
+        printed++;
+        if (maxTotal !== undefined && printed >= maxTotal) break;
+      }
+      if (!page.next || (maxTotal !== undefined && printed >= maxTotal)) break;
+      after = page.next;
+    }
   } else if (cmd === "events") {
-    const q = a1 ? `?account=${a1}` : "";
-    (await api<{ events: RegisterEvent[] }>("GET", `/admin/events${q}`)).events.forEach((e) => console.log(ev(e)));
+    const { filter: account, limit: maxTotal } = parseListArgs([a1, a2, ...rest]);
+    let after: string | undefined;
+    let printed = 0;
+    for (;;) {
+      const params = new URLSearchParams();
+      if (account) params.set("account", account);
+      const pageLimit = maxTotal !== undefined ? Math.min(500, maxTotal - printed) : 500;
+      params.set("limit", String(pageLimit));
+      if (after) params.set("after", after);
+      const page = await api<{ events: RegisterEvent[]; next?: string }>("GET", `/admin/events?${params.toString()}`);
+      for (const e of page.events) {
+        console.log(ev(e));
+        printed++;
+        if (maxTotal !== undefined && printed >= maxTotal) break;
+      }
+      if (!page.next || (maxTotal !== undefined && printed >= maxTotal)) break;
+      after = page.next;
+    }
   } else if ((cmd === "approve" || cmd === "freeze") && a1) {
     const residency = cmd === "approve" ? a2 : undefined;
     const note = (cmd === "approve" ? rest : [a2, ...rest]).filter(Boolean).join(" ") || undefined;

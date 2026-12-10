@@ -144,6 +144,57 @@ describe("admin API", () => {
     expect((await call(`/admin/investors/GNOTANACCOUNT`, { method: "POST", body: "{}" })).status).toBe(404);
   });
 
+  it("paginates /admin/investors and /admin/events with limit and after cursors", async () => {
+    const accounts = Array.from({ length: 5 }, () => Keypair.random().publicKey()).sort();
+    for (const acc of accounts) {
+      await fetch(`${base}/onboard?account=${acc}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ address_country_code: "GB", email_address: "p@b.co" }),
+      });
+    }
+
+    const seenInvestors: string[] = [];
+    let afterInv: string | undefined;
+    let invPages = 0;
+    for (;;) {
+      const q = new URLSearchParams({ limit: "2" });
+      if (afterInv) q.set("after", afterInv);
+      const res = await call(`/admin/investors?${q.toString()}`);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { investors: { account: string }[]; next?: string };
+      expect(body.investors.length).toBeLessThanOrEqual(2);
+      seenInvestors.push(...body.investors.map((r) => r.account));
+      invPages++;
+      if (!body.next) break;
+      afterInv = body.next;
+    }
+    expect(invPages).toBeGreaterThanOrEqual(3);
+    expect(new Set(seenInvestors).size).toBe(seenInvestors.length);
+    for (const acc of accounts) expect(seenInvestors).toContain(acc);
+
+    const seenEventIds: number[] = [];
+    let afterEv: string | undefined;
+    let evPages = 0;
+    for (;;) {
+      const q = new URLSearchParams({ limit: "3" });
+      if (afterEv) q.set("after", afterEv);
+      const res = await call(`/admin/events?${q.toString()}`);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { events: { id: number }[]; next?: string };
+      expect(body.events.length).toBeLessThanOrEqual(3);
+      seenEventIds.push(...body.events.map((e) => e.id));
+      evPages++;
+      if (!body.next) break;
+      afterEv = body.next;
+    }
+    expect(evPages).toBeGreaterThanOrEqual(2);
+    expect(new Set(seenEventIds).size).toBe(seenEventIds.length);
+    for (let i = 1; i < seenEventIds.length; i++) {
+      expect(seenEventIds[i]!).toBeLessThan(seenEventIds[i - 1]!);
+    }
+  });
+
   it("does not let browsers send the admin token cross-origin", async () => {
     const pre = await fetch(`${base}/admin/investors`, { method: "OPTIONS" });
     expect(pre.headers.get("access-control-allow-headers")).not.toMatch(/authorization/i);
