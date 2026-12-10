@@ -152,6 +152,8 @@ npm run investor -- list pending
 npm run investor -- approve G... GB "KYC ref 1234"   # admits the trustline on-chain, then approves
 npm run investor -- freeze G... "court order 17"     # freezes on-chain, then marks rejected
 npm run investor -- events G...                      # the audit log, newest first
+npm run investor -- export investors --out reg.csv   # export register to CSV
+npm run investor -- export events --out audit.csv    # export audit log to CSV
 ```
 
 An approval or freeze changes the trustline on-chain *first*. If that fails,
