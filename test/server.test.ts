@@ -127,6 +127,52 @@ describe("http", () => {
     expect(r.status).toBe(400);
   });
 
+  it("publishes public transfer policy at GET /policy with CORS and live closedNow", async () => {
+    const r = await fetch(`${base}/policy`);
+    expect(r.status).toBe(200);
+    expect(r.headers.get("access-control-allow-origin")).toBe("*");
+    const body = (await r.json()) as Record<string, unknown>;
+    expect(body).toEqual({
+      asset: { code: "KINB27", issuer: issuer.publicKey() },
+      allowedResidency: ["GB"],
+      maxHolding: "100000.0000000",
+      lockupUntil: "2020-01-01T00:00:00Z",
+      closedRegister: [],
+      closedNow: false,
+    });
+    expect(JSON.stringify(body)).not.toContain(issuer.secret());
+
+    let clock = new Date("2026-06-01T12:00:00Z");
+    const closedPolicy: Policy = {
+      ...policy,
+      closedRegister: [{ period: 1, from: "2026-06-01T00:00:00Z", to: "2026-06-02T00:00:00Z" }],
+    };
+    const s2 = await serve(
+      {
+        context: () => ({
+          policy: closedPolicy,
+          registry,
+          ledger: { trustline: async () => null },
+          issuer,
+          networkPassphrase: Networks.TESTNET,
+          now: clock,
+        }),
+        toml: { networkPassphrase: Networks.TESTNET, approvalServer: "http://x/tx-approve", orgName: "T", name: "T", desc: "T" },
+      },
+      0,
+    );
+    try {
+      const b2 = `http://127.0.0.1:${(s2.address() as AddressInfo).port}`;
+      const during = (await (await fetch(`${b2}/policy`)).json()) as { closedNow: boolean };
+      expect(during.closedNow).toBe(true);
+      clock = new Date("2026-06-02T00:00:00Z");
+      const after = (await (await fetch(`${b2}/policy`)).json()) as { closedNow: boolean };
+      expect(after.closedNow).toBe(false);
+    } finally {
+      s2.close();
+    }
+  });
+
   it("serves coupon snapshots, whole or for one holder", async () => {
     expect(await (await fetch(`${base}/coupons`)).json()).toEqual({ periods: [1] });
     expect(await (await fetch(`${base}/coupons/1`)).json()).toMatchObject({ root: COUPONS.root, claims: COUPONS.claims });

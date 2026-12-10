@@ -186,6 +186,7 @@ Endpoints: `POST /tx-approve` (JSON or form-encoded `tx`; 400 on
 `rejected`), `GET`/`POST /auth` (SEP-10), `POST /onboard?account=G...`, `GET /coupons` (published periods),
 `GET /coupons/:period[?holder=G...]` (a snapshot, or one holder's claim
 and proof, which is what a wallet needs to call `claim`),
+`GET /policy` (public transfer rules: asset, `allowedResidency`, `maxHolding`, `lockupUntil`, `closedRegister`, `closedNow`),
 `GET /.well-known/stellar.toml`
 (declares `regulated = true`, `approval_server`, `approval_criteria`), and
 `GET /health`. CORS is open, because browser wallets call these directly.
