@@ -102,6 +102,24 @@ export class PgRegistry implements Registry {
     return rows.map(toInvestor);
   }
 
+  async allPage(opts: { status?: string; limit: number; after?: string }): Promise<{ investors: Investor[]; next?: string }> {
+    const limit = Math.min(Math.max(Math.trunc(opts.limit), 1), 500);
+    const { rows } = await this.sql.query<Row>(
+      `select * from investors
+       where ($1::text is null or status = $1)
+         and ($2::text is null or account > $2)
+       order by account asc
+       limit $3`,
+      [opts.status ?? null, opts.after ?? null, limit + 1],
+    );
+    const hasMore = rows.length > limit;
+    const page = (hasMore ? rows.slice(0, limit) : rows).map(toInvestor);
+    return {
+      investors: page,
+      ...(hasMore && page.length > 0 ? { next: page[page.length - 1]!.account } : {}),
+    };
+  }
+
   async create(inv: Investor, actor = "onboarding"): Promise<boolean> {
     return this.insertIfAbsent(inv, actionFor(inv.status), actor);
   }
@@ -121,11 +139,13 @@ export class PgRegistry implements Registry {
     );
   }
 
-  async events(account?: string, limit = 100): Promise<RegisterEvent[]> {
+  async events(account?: string, limit = 100, after?: number): Promise<RegisterEvent[]> {
     const { rows } = await this.sql.query<RegisterEvent & { at: Date | string; id: number | string; note: string | null }>(
       `select id, at, account, action, status, residency, actor, note from register_events
-       where ($1::text is null or account = $1) order by id desc limit $2`,
-      [account ?? null, Math.min(Math.max(limit, 1), 1000)],
+       where ($1::text is null or account = $1)
+         and ($2::bigint is null or id < $2)
+       order by id desc limit $3`,
+      [account ?? null, after ?? null, Math.min(Math.max(Math.trunc(limit), 1), 1000)],
     );
     return rows.map((r) => ({
       ...r,
