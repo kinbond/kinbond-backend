@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   Account,
   Asset,
@@ -10,7 +10,7 @@ import {
   TransactionBuilder,
   type Transaction,
 } from "@stellar/stellar-sdk";
-import { approve, sandwich, type Context, type Trustline } from "../src/sep8.js";
+import { approve, LedgerUnavailable, sandwich, type Context, type Trustline } from "../src/sep8.js";
 import { MemoryRegistry, type Investor } from "../src/registry.js";
 import type { Policy } from "../src/policy.js";
 
@@ -372,5 +372,42 @@ describe("investor rules", () => {
   it("paying yourself is refused", async () => {
     const r = await approve(txFrom(alice, [pay(alice, "1")]).toXDR(), ctx);
     expect(r).toMatchObject({ status: "rejected", error: expect.stringMatching(/same account/) });
+  });
+});
+
+describe("when the ledger can't be read", () => {
+  const down = () => {
+    ctx.ledger = {
+      trustline: async () => {
+        throw new LedgerUnavailable("horizon 503");
+      },
+    };
+  };
+  beforeEach(() => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  it("an outage answers pending with a retry time, and is logged", async () => {
+    down();
+    const r = await approve(txFrom(alice, [pay(bob, "1")]).toXDR(), ctx);
+    expect(r).toMatchObject({ status: "pending", timeout: 30_000 });
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("horizon 503"));
+  });
+
+  it("a refusal the register alone decides is never turned into pending", async () => {
+    down();
+    const r = await approve(txFrom(alice, [pay(erin, "1")]).toXDR(), ctx);
+    expect(r).toMatchObject({ status: "rejected", error: expect.stringMatching(/receiver/) });
+    const closed = { ...ctx, now: new Date("2027-06-25T00:00:00Z") };
+    expect((await approve(txFrom(alice, [pay(bob, "1")]).toXDR(), closed)).status).toBe("rejected");
+  });
+
+  it("any other failure is still an error, not pending", async () => {
+    ctx.ledger = {
+      trustline: async () => {
+        throw new Error("horizon 400 for G...");
+      },
+    };
+    await expect(approve(txFrom(alice, [pay(bob, "1")]).toXDR(), ctx)).rejects.toThrow("horizon 400");
   });
 });

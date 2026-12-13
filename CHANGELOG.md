@@ -28,6 +28,13 @@ the interface may still change.
 - `GET /coupons` and `GET /coupons/:period[?holder=]` serve published
   coupon snapshots, so a wallet can fetch a holder's claim and proof.
 
+### Fixed
+- A Horizon outage made `/tx-approve` answer `500 internal error`. A
+  network failure, timeout (now 10 s per attempt), 5xx or 429 while reading
+  trustlines now answers SEP-8 `pending` with a 30-second retry, and is
+  logged. Refusals the register decides are never turned into `pending`
+  (#14).
+
 ## [0.1.0] - 2026-11-29
 
 ### Added

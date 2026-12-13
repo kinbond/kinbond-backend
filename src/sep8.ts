@@ -66,6 +66,16 @@ export interface Context {
 export const ACTION_FIELDS = ["address_country_code", "email_address"];
 /** How long a wallet should wait before retrying a pending investor (ms). */
 export const PENDING_RETRY_MS = 60 * 60 * 1000;
+/** How long a wallet should wait before retrying when the ledger can't be read (ms). */
+export const LEDGER_RETRY_MS = 30 * 1000;
+
+/**
+ * A ledger read failed in a way that may clear by itself: the network, a timeout, a 5xx or
+ * rate limiting. `approve` answers SEP-8 `pending` for these instead of an error.
+ */
+export class LedgerUnavailable extends Error {
+  override name = "LedgerUnavailable";
+}
 
 const reject = (error: string): Sep8Response => ({ status: "rejected", error });
 
@@ -215,7 +225,21 @@ async function checkTransfer(
     }
   }
 
-  const [src, dst] = await Promise.all([ledger.trustline(from), ledger.trustline(to)]);
+  // Every check that needs only the register has run by now, so a refusal is never
+  // turned into `pending`: it's only the checks below that can't be decided yet.
+  let src: Trustline | null;
+  let dst: Trustline | null;
+  try {
+    [src, dst] = await Promise.all([ledger.trustline(from), ledger.trustline(to)]);
+  } catch (e) {
+    if (!(e instanceof LedgerUnavailable)) throw e;
+    console.warn(`tx-approve: answering pending, ledger unavailable: ${e.message}`);
+    return {
+      status: "pending",
+      timeout: LEDGER_RETRY_MS,
+      message: "the ledger can't be read right now; try again shortly",
+    };
+  }
   if (!src) return reject(`sender has no ${code} trustline`);
   if (!dst) return reject(`receiver has no ${code} trustline`);
   // A trustline with neither flag is either not yet admitted or frozen. The

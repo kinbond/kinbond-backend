@@ -1,6 +1,6 @@
 // Thin Horizon reads. Plain fetch keeps the approval path easy to audit.
 import { toStroops } from "./amount.js";
-import type { LedgerView, Trustline } from "./sep8.js";
+import { LedgerUnavailable, type LedgerView, type Trustline } from "./sep8.js";
 
 interface HorizonBalance {
   asset_type: string;
@@ -15,15 +15,33 @@ export interface Holder extends Trustline {
   account: string;
 }
 
-/** One retry on a dropped connection; any HTTP answer is returned as is. */
-async function get(url: string): Promise<Response> {
+/** Horizon normally answers in well under a second; past this, give up on the attempt. */
+const TIMEOUT_MS = 10_000;
+
+/**
+ * GET with one retry on a dropped or timed-out connection. A failure that may clear by
+ * itself (no connection, timeout, 5xx, 429) throws `LedgerUnavailable`; any other HTTP
+ * answer is returned as is for the caller to judge.
+ */
+export async function get(url: string, retryDelayMs = 1000): Promise<Response> {
+  let res: Response;
   try {
-    return await fetch(url);
+    res = await fetchOnce(url);
   } catch {
-    await new Promise((r) => setTimeout(r, 1000));
-    return fetch(url);
+    await new Promise((r) => setTimeout(r, retryDelayMs));
+    try {
+      res = await fetchOnce(url);
+    } catch (e) {
+      throw new LedgerUnavailable(`horizon unreachable for ${url}: ${(e as Error).message}`);
+    }
   }
+  if (res.status >= 500 || res.status === 429) {
+    throw new LedgerUnavailable(`horizon ${res.status} for ${url}`);
+  }
+  return res;
 }
+
+const fetchOnce = (url: string) => fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
 
 export function horizonLedger(horizonUrl: string, code: string, issuer: string): LedgerView {
   return {

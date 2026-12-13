@@ -59,6 +59,7 @@ would reject as `txBAD_AUTH_EXTRA`.
 | Either trustline has neither flag (frozen, or never admitted) | `rejected`. Signing would *authorize* it, quietly unfreezing a frozen holder |
 | Receiver would exceed `maxHolding` | `rejected` (distributors exempt) |
 | Sender short of balance, or a trustline missing | `rejected` before signing |
+| Horizon unreachable, timing out, 5xx or rate limiting | `pending`, retry in 30 seconds. Only the trustline checks wait on Horizon; anything the register alone refuses is still `rejected` |
 
 ## What the issuer must never sign
 
