@@ -73,4 +73,11 @@ describe("horizon reads", () => {
       maintainLiabilities: true,
     });
   });
+
+  it("reads an account's sequence number, or null for an unknown account", async () => {
+    vi.stubGlobal("fetch", answer(200, { sequence: "4294967298", balances: [] }));
+    expect(await ledger.sequence!(holder)).toBe(4_294_967_298n);
+    vi.stubGlobal("fetch", answer(404));
+    expect(await ledger.sequence!(holder)).toBeNull();
+  });
 });

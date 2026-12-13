@@ -57,9 +57,26 @@ would reject as `txBAD_AUTH_EXTRA`.
 | Before `lockupUntil` | investors can't trade; the distributor can still sell to them |
 | Register closed for a coupon period | `rejected` for everyone, distributor included |
 | Either trustline has neither flag (frozen, or never admitted) | `rejected`. Signing would *authorize* it, quietly unfreezing a frozen holder |
-| Receiver would exceed `maxHolding` | `rejected` (distributors exempt) |
+| Receiver would exceed `maxHolding`, counting transfers approved but not yet settled | `rejected` (distributors exempt) |
+| Sender's approved, unsettled transfers plus this one exceed their balance | `rejected` |
 | Sender short of balance, or a trustline missing | `rejected` before signing |
 | Horizon unreachable, timing out, 5xx or rate limiting | `pending`, retry in 30 seconds. Only the trustline checks wait on Horizon; anything the register alone refuses is still `rejected` |
+
+### Approvals that haven't settled
+
+Horizon only shows settled balances, and an approved transaction stays
+valid for up to `maxTxLifetimeSecs`. So the server remembers what it has
+approved, keyed by the transaction's source account and sequence number
+(only one transaction per pair can ever apply), and counts it against the
+receiver's cap and the sender's balance until it can no longer matter: when
+its `maxTime` passes, or when the source account's sequence number shows it
+was used. Asking again for the same transaction, or sending back the signed
+revision, replaces its reservation rather than adding to it.
+
+Reservations are kept in memory, which is correct for one server process
+(how Kinbond runs on Render). Several instances would each see only their
+own approvals, and a restart forgets them, reopening the window for
+transactions approved in the last `maxTxLifetimeSecs`.
 
 ## What the issuer must never sign
 

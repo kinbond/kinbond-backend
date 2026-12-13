@@ -53,6 +53,12 @@ export function horizonLedger(horizonUrl: string, code: string, issuer: string):
       const b = body.balances.find((x) => x.asset_code === code && x.asset_issuer === issuer);
       return b ? toTrustline(b) : null;
     },
+    async sequence(account) {
+      const res = await get(`${horizonUrl}/accounts/${account}`);
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(`horizon ${res.status} for ${account}`);
+      return BigInt(((await res.json()) as { sequence: string }).sequence);
+    },
   };
 }
 

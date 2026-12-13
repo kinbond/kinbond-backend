@@ -1,4 +1,5 @@
 import { config, issuerKey, loadPolicy } from "../config.js";
+import { Reservations } from "../reservations.js";
 import { horizonLedger } from "../horizon.js";
 import { openRegistry } from "../openRegistry.js";
 import { setHolderState } from "../issuer-ops.js";
@@ -53,6 +54,8 @@ if (webAuth && webAuth.signingKey.publicKey() === issuer.publicKey()) {
   throw new Error("KINBOND_WEB_AUTH_SECRET must not be the issuer key");
 }
 const ledger = horizonLedger(cfg.horizonUrl, policy.asset.code, policy.asset.issuer);
+// One process, one set of reservations: see src/reservations.ts.
+const reservations = new Reservations();
 
 await serve(
   {
@@ -63,6 +66,7 @@ await serve(
       issuer,
       networkPassphrase: cfg.networkPassphrase,
       now: new Date(),
+      reservations,
     }),
     coupons: dirCouponStore(process.env.KINBOND_COUPONS_DIR ?? "out"),
     ...(webAuth ? { webAuth } : {}),

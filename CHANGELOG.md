@@ -34,6 +34,11 @@ the interface may still change.
   trustlines now answers SEP-8 `pending` with a 30-second retry, and is
   logged. Refusals the register decides are never turned into `pending`
   (#14).
+- Two approvals to the same receiver a few seconds apart both saw the old
+  balance, so together they could exceed `maxHolding`. Approved, unsettled
+  transfers are now reserved against the receiver's cap and the sender's
+  balance until their `maxTime`, or until the source account's sequence
+  number shows they were used. In memory, for one server process (#13).
 
 ## [0.1.0] - 2026-11-29
 

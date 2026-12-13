@@ -28,6 +28,7 @@ import {
 import { closedWindowAt, type Policy } from "./policy.js";
 import type { Registry } from "./registry.js";
 import { fromStroops, toStroops } from "./amount.js";
+import { reservationKey, type Reservation, type Reservations } from "./reservations.js";
 
 export type Sep8Response =
   | { status: "success"; tx: string; message?: string }
@@ -51,6 +52,11 @@ export interface Trustline {
 export interface LedgerView {
   /** The account's trustline to the bond, or null if it has none. */
   trustline(account: string): Promise<Trustline | null>;
+  /**
+   * The account's current sequence number, or null if it doesn't exist. Lets approvals
+   * that have settled stop counting against the holding cap before they expire.
+   */
+  sequence?(account: string): Promise<bigint | null>;
 }
 
 export interface Context {
@@ -60,6 +66,11 @@ export interface Context {
   issuer: Keypair;
   networkPassphrase: string;
   now: Date;
+  /**
+   * Approvals not yet settled. With it, the holding cap and the sender's balance count
+   * them; without it each approval is judged on settled balances alone.
+   */
+  reservations?: Reservations;
 }
 
 /** SEP-9 field names the onboarding action asks for. */
@@ -151,7 +162,16 @@ export async function approve(txXdr: string, ctx: Context): Promise<Sep8Response
     }
   }
 
-  const verdict = await checkTransfer(ctx, from, to, amount);
+  // Our revision keeps the wallet's source and sequence number, so the transaction we
+  // approve, revised or sent back signed, is identified by them either way.
+  const sequence = BigInt(tx.sequence);
+  const pending: Pending = {
+    key: reservationKey(txSource, sequence),
+    source: txSource,
+    sequence,
+    until: mode === "sign" ? Number(tx.timeBounds!.maxTime) : revisedMaxTime(tx, ctx),
+  };
+  const verdict = await checkTransfer(ctx, from, to, amount, pending);
   if (verdict) return verdict;
 
   if (mode === "sign") {
@@ -172,11 +192,14 @@ export async function approve(txXdr: string, ctx: Context): Promise<Sep8Response
   };
 }
 
+type Pending = Pick<Reservation, "key" | "source" | "sequence" | "until">;
+
 async function checkTransfer(
   ctx: Context,
   from: string,
   to: string,
   amount: bigint,
+  pending: Pending,
 ): Promise<Sep8Response | null> {
   const { policy, registry, ledger, now } = ctx;
   const code = policy.asset.code;
@@ -229,8 +252,13 @@ async function checkTransfer(
   // turned into `pending`: it's only the checks below that can't be decided yet.
   let src: Trustline | null;
   let dst: Trustline | null;
+  const held = ctx.reservations;
   try {
-    [src, dst] = await Promise.all([ledger.trustline(from), ledger.trustline(to)]);
+    [src, dst] = await Promise.all([
+      ledger.trustline(from),
+      ledger.trustline(to),
+      held?.prune([from, to], Math.floor(now.getTime() / 1000), ledger.sequence?.bind(ledger)),
+    ]);
   } catch (e) {
     if (!(e instanceof LedgerUnavailable)) throw e;
     console.warn(`tx-approve: answering pending, ledger unavailable: ${e.message}`);
@@ -250,12 +278,26 @@ async function checkTransfer(
   if (src.balance < amount) {
     return reject(`sender holds ${fromStroops(src.balance)} ${code}, less than ${fromStroops(amount)}`);
   }
-  if (!isDistributor(to)) {
-    const cap = BigInt(policy.maxHolding);
-    if (dst.balance + amount > cap) {
-      return reject(`receiver would hold more than the ${fromStroops(cap)} ${code} limit`);
-    }
+  const cap = BigInt(policy.maxHolding);
+  if (!isDistributor(to) && dst.balance + amount > cap) {
+    return reject(`receiver would hold more than the ${fromStroops(cap)} ${code} limit`);
   }
+  if (!held) return null;
+
+  // No await from here to put(): two approvals can't interleave between the check and the
+  // reservation. An earlier approval of this same transaction (same key) isn't counted.
+  if (src.balance - held.outgoing(from, pending.key) < amount) {
+    return reject(
+      `sender's other approved ${code} transfers, not yet settled, leave less than ${fromStroops(amount)}`,
+    );
+  }
+  if (!isDistributor(to) && dst.balance + held.incoming(to, pending.key) + amount > cap) {
+    return reject(
+      `receiver would hold more than the ${fromStroops(cap)} ${code} limit, ` +
+        "counting transfers already approved but not yet settled",
+    );
+  }
+  held.put({ ...pending, from, to, amount });
   return null;
 }
 
@@ -285,6 +327,14 @@ export function sandwich(
   return [flags(from, true), flags(to, true), pay, flags(to, false), flags(from, false)];
 }
 
+/** A revision keeps an earlier deadline the wallet asked for, else ends our lifetime from now. */
+function revisedMaxTime(tx: Transaction, ctx: Context): number {
+  const nowS = Math.floor(ctx.now.getTime() / 1000);
+  const origMax = Number(tx.timeBounds?.maxTime ?? 0);
+  const ourMax = nowS + ctx.policy.maxTxLifetimeSecs;
+  return origMax > nowS ? Math.min(origMax, ourMax) : ourMax;
+}
+
 function rebuild(tx: Transaction, ops: xdr.Operation[], ctx: Context): Transaction {
   const seq = (BigInt(tx.sequence) - 1n).toString();
   const source = tx.source.startsWith("M")
@@ -296,15 +346,11 @@ function rebuild(tx: Transaction, ops: xdr.Operation[], ctx: Context): Transacti
         incrementSequenceNumber() { this.seq += 1n; }
       })(tx.source, BigInt(seq));
   const perOp = Math.max(ctx.policy.baseFee, Math.floor(Number(tx.fee) / tx.operations.length));
-  const nowS = Math.floor(ctx.now.getTime() / 1000);
-  const origMax = Number(tx.timeBounds?.maxTime ?? 0);
-  const ourMax = nowS + ctx.policy.maxTxLifetimeSecs;
-  const maxTime = origMax > nowS ? Math.min(origMax, ourMax) : ourMax;
   const b = new TransactionBuilder(source, {
     fee: String(perOp),
     networkPassphrase: ctx.networkPassphrase,
     memo: tx.memo,
-    timebounds: { minTime: Number(tx.timeBounds?.minTime ?? 0), maxTime },
+    timebounds: { minTime: Number(tx.timeBounds?.minTime ?? 0), maxTime: revisedMaxTime(tx, ctx) },
   });
   for (const op of ops) b.addOperation(op);
   return b.build();

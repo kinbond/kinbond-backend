@@ -13,6 +13,7 @@ import {
 import { approve, LedgerUnavailable, sandwich, type Context, type Trustline } from "../src/sep8.js";
 import { MemoryRegistry, type Investor } from "../src/registry.js";
 import type { Policy } from "../src/policy.js";
+import { Reservations } from "../src/reservations.js";
 
 const NET = Networks.TESTNET;
 const NOW = new Date("2027-03-01T12:00:00Z");
@@ -80,10 +81,10 @@ beforeEach(() => {
 function txFrom(
   src: Keypair | string,
   ops: ReturnType<typeof Operation.payment>[],
-  opts: { memo?: Memo; maxTime?: number; fee?: string } = {},
+  opts: { memo?: Memo; maxTime?: number; fee?: string; seq?: bigint } = {},
 ): Transaction {
   const id = typeof src === "string" ? src : src.publicKey();
-  const b = new TransactionBuilder(new Account(id, "41"), {
+  const b = new TransactionBuilder(new Account(id, String((opts.seq ?? 42n) - 1n)), {
     fee: opts.fee ?? "100",
     networkPassphrase: NET,
     timebounds: { minTime: 0, maxTime: opts.maxTime ?? nowS + 3600 },
@@ -409,5 +410,76 @@ describe("when the ledger can't be read", () => {
       },
     };
     await expect(approve(txFrom(alice, [pay(bob, "1")]).toXDR(), ctx)).rejects.toThrow("horizon 400");
+  });
+});
+
+describe("approvals that haven't settled yet", () => {
+  // Bob holds 2,000 against a 50,000 cap. Sequence numbers are what Horizon would report.
+  let held: Reservations;
+  let seqs: Map<string, bigint>;
+  const at = (secs: number) => ({ ...ctx, now: new Date(NOW.getTime() + secs * 1000) });
+  const sell = (amount: string, seq: bigint, c: Context = ctx) =>
+    approve(txFrom(dist, [pay(bob, amount)], { seq }).toXDR(), c);
+
+  beforeEach(() => {
+    held = new Reservations();
+    seqs = new Map([[dist.publicKey(), 41n], [alice.publicKey(), 41n]]);
+    ctx.reservations = held;
+    ctx.ledger = {
+      trustline: async (a) => lines.get(a) ?? null,
+      sequence: async (a) => seqs.get(a) ?? null,
+    };
+  });
+
+  it("two approvals that together pass the cap: the second is refused while the first is valid", async () => {
+    expect((await sell("30000", 42n)).status).toBe("revised");
+    const second = await sell("20000", 43n);
+    expect(second).toMatchObject({ status: "rejected", error: expect.stringMatching(/not yet settled/) });
+    // Each alone fits; it's only together that they don't.
+    expect((await sell("20000", 43n, { ...ctx, reservations: new Reservations() })).status).toBe("revised");
+  });
+
+  it("an approval that expires unsubmitted stops counting", async () => {
+    await sell("30000", 42n); // valid for maxTxLifetimeSecs = 300
+    expect((await sell("20000", 43n, at(200))).status).toBe("rejected");
+    expect((await sell("20000", 43n, at(300 + 31))).status).toBe("revised");
+  });
+
+  it("an approval that settles stops counting before it expires, and the balance takes over", async () => {
+    await sell("30000", 42n);
+    // It settles: dist's sequence reaches 42 and bob's trustline shows the 30,000.
+    seqs.set(dist.publicKey(), 42n);
+    lines.set(bob.publicKey(), rest(units(32_000)));
+    expect(await sell("18000", 43n, at(10))).toMatchObject({ status: "revised" });
+    expect(await sell("1", 44n, at(20))).toMatchObject({ status: "rejected" });
+  });
+
+  it("asking again for the same transaction replaces its reservation, not adds to it", async () => {
+    expect((await sell("30000", 42n)).status).toBe("revised");
+    expect((await sell("30000", 42n, at(5))).status).toBe("revised");
+    expect(held.size).toBe(1);
+  });
+
+  it("sending back our own revision doesn't count against itself", async () => {
+    const r = await sell("48000", 42n);
+    expect(r.status).toBe("revised");
+    if (r.status !== "revised") return;
+    const signed = parse(r.tx);
+    signed.sign(dist);
+    expect((await approve(signed.toXDR(), at(5))).status).toBe("success");
+  });
+
+  it("a sender can't have more approved than they hold", async () => {
+    // Alice holds 10,000; the receiver is a distributor, so no cap gets in the way.
+    const out = (amount: string, seq: bigint) =>
+      approve(txFrom(alice, [pay(dist, amount)], { seq }).toXDR(), ctx);
+    expect((await out("6000", 42n)).status).toBe("revised");
+    expect(await out("6000", 43n)).toMatchObject({ status: "rejected", error: expect.stringMatching(/sender/) });
+    expect((await out("4000", 43n)).status).toBe("revised");
+  });
+
+  it("concurrent approvals can't both slip through", async () => {
+    const results = await Promise.all([sell("30000", 42n), sell("30000", 43n), sell("30000", 44n)]);
+    expect(results.filter((r) => r.status === "revised")).toHaveLength(1);
   });
 });
