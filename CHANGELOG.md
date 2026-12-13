@@ -5,6 +5,8 @@ the interface may still change.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-13
+
 ### Added
 - SEP-10 web authentication (`GET`/`POST /auth`) with its own signing key,
   published in `stellar.toml`. Onboarding requires a token for the account
@@ -27,6 +29,9 @@ the interface may still change.
   points the onboarding link at itself.
 - `GET /coupons` and `GET /coupons/:period[?holder=]` serve published
   coupon snapshots, so a wallet can fetch a holder's claim and proof.
+- `scripts/redemption-demo.ts`: redemption at maturity run end to end on
+  testnet with a short-dated bond (a holder redeems, a straggler is clawed
+  back into escrow and paid), recorded in `docs/redemption-run.json`.
 
 ### Fixed
 - A Horizon outage made `/tx-approve` answer `500 internal error`. A
