@@ -9,7 +9,13 @@
     "url": "git+https://github.com/kinbond/kinbond-backend.git",
     "directory": "packages/sep8"
   },
-  "keywords": ["stellar", "sep-8", "regulated-assets", "approval-server", "compliance"],
+  "keywords": [
+    "stellar",
+    "sep-8",
+    "regulated-assets",
+    "approval-server",
+    "compliance"
+  ],
   "engines": {
     "node": ">=22"
   },
@@ -19,11 +25,16 @@
       "default": "./dist/index.js"
     }
   },
-  "files": ["dist", "README.md", "LICENSE"],
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "build": "tsc -p .",
     "typecheck": "tsc -p . --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prepublishOnly": "npm run build && npm test"
   },
   "peerDependencies": {
     "@stellar/stellar-sdk": "^17.0.0"
@@ -33,5 +44,12 @@
     "@types/node": "26.6.6",
     "typescript": "7.0.2",
     "vitest": "5.1.1"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "homepage": "https://github.com/kinbond/kinbond-backend/tree/main/packages/sep8#readme",
+  "bugs": {
+    "url": "https://github.com/kinbond/kinbond-backend/issues"
   }
 }
