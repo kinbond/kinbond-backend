@@ -46,6 +46,17 @@ back is also accepted: the server checks it is exactly what it would have
 built and approves it without adding a second issuer signature, which core
 would reject as `txBAD_AUTH_EXTRA`.
 
+## The SEP-8 package
+
+The approval logic that isn't about bonds lives in
+[`packages/sep8`](packages/sep8) as `@kinbond/sep8`, for any issuer of a
+regulated Stellar asset: envelope checks, the sandwich, trustline and
+holding-limit checks, unsettled-approval reservations and Horizon reads. It
+takes the issuer's rules as plain functions. Kinbond's rules (onboarding,
+residency, lockup, closed register) are in [`src/sep8.ts`](src/sep8.ts), and
+the package's own tests run it for a different asset, an allowlisted
+stablecoin.
+
 ## The rules
 
 | Check | Response |
@@ -180,7 +191,7 @@ have.
 
 ```
 npm ci
-npm test                           # 76 tests (Postgres ones run on PGlite, no database needed)
+npm test                           # 101 tests, the package's included (Postgres ones run on PGlite, no database needed)
 cp config/policy.example.json config/policy.json   # set the issuer and dates
 KINBOND_ISSUER_SECRET=S... npm run serve           # :8008
 ```

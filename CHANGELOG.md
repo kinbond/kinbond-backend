@@ -5,6 +5,19 @@ the interface may still change.
 
 ## [Unreleased]
 
+### Added
+- `@kinbond/sep8` (`packages/sep8`), an npm workspace package holding the
+  approval logic that isn't specific to the bond, for any regulated asset:
+  envelope checks, the authorization sandwich, trustline and holding-limit
+  checks, reservations for unsettled approvals, and the Horizon reads. The
+  issuer's rules plug in as functions, and holding limits are per account.
+  Tested on its own against a non-bond asset.
+
+### Changed
+- `src/sep8.ts` now holds only the bond's rules and calls the package. The
+  server's answers are unchanged: every existing approval test passes as
+  before.
+
 ## [0.2.0] - 2026-12-13
 
 ### Added
