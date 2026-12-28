@@ -1,14 +1,13 @@
 // Transfers the server has approved that haven't settled yet.
 //
-// The holding cap and the sender's balance are read from Horizon, which only shows settled
+// Holding limits and the sender's balance are read from the ledger, which only shows settled
 // transfers. An approved transaction stays valid until its maxTime (up to
 // `maxTxLifetimeSecs`), so without this two approvals a few seconds apart would both see the
-// old balances and together put a receiver over the cap.
+// old balances and together put a receiver over its limit.
 //
-// Held in memory: correct for one server process, which is how Kinbond runs. Several
-// instances behind a load balancer would each see only their own approvals. A restart
-// forgets reservations, which at worst reopens the window for transactions approved in the
-// last `maxTxLifetimeSecs`.
+// Held in memory: correct for one server process. Several instances behind a load balancer
+// would each see only their own approvals. A restart forgets reservations, which at worst
+// reopens the window for transactions approved in the last `maxTxLifetimeSecs`.
 
 export interface Reservation {
   /** Transaction source and sequence number. At most one transaction per key can apply. */

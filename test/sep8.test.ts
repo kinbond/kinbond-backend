@@ -13,7 +13,7 @@ import {
 import { approve, LedgerUnavailable, sandwich, type Context, type Trustline } from "../src/sep8.js";
 import { MemoryRegistry, type Investor } from "../src/registry.js";
 import type { Policy } from "../src/policy.js";
-import { Reservations } from "../src/reservations.js";
+import { Reservations } from "@kinbond/sep8";
 
 const NET = Networks.TESTNET;
 const NOW = new Date("2027-03-01T12:00:00Z");

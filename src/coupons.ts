@@ -1,6 +1,6 @@
 // Turn a closed register into coupon claims.
 import { build, leaf, proof } from "./merkle.js";
-import type { Holder } from "./horizon.js";
+import type { Holder } from "@kinbond/sep8";
 import type { Registry } from "./registry.js";
 
 export interface CouponTerms {

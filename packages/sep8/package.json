@@ -1,0 +1,37 @@
+{
+  "name": "@kinbond/sep8",
+  "version": "0.1.0",
+  "description": "SEP-8 approval logic for regulated Stellar assets: authorization sandwiches, pluggable transfer rules, holding limits that count unsettled approvals",
+  "license": "Apache-2.0",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kinbond/kinbond-backend.git",
+    "directory": "packages/sep8"
+  },
+  "keywords": ["stellar", "sep-8", "regulated-assets", "approval-server", "compliance"],
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "scripts": {
+    "build": "tsc -p .",
+    "typecheck": "tsc -p . --noEmit",
+    "test": "vitest run"
+  },
+  "peerDependencies": {
+    "@stellar/stellar-sdk": "^17.0.0"
+  },
+  "devDependencies": {
+    "@stellar/stellar-sdk": "17.4.0",
+    "@types/node": "26.6.6",
+    "typescript": "7.0.2",
+    "vitest": "5.1.1"
+  }
+}

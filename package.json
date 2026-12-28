@@ -7,15 +7,21 @@
   "engines": {
     "node": ">=22"
   },
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
-    "build": "tsc -p .",
-    "typecheck": "tsc -p . --noEmit",
+    "build:sep8": "npm run build -w @kinbond/sep8",
+    "build": "npm run build:sep8 && tsc -p .",
+    "typecheck": "npm run build:sep8 && tsc -p . --noEmit",
     "serve": "tsx src/cli/serve.ts",
     "snapshot": "tsx src/cli/snapshot.ts",
     "investor": "tsx src/cli/investor.ts",
+    "pretest": "npm run build:sep8",
     "test": "vitest run"
   },
   "dependencies": {
+    "@kinbond/sep8": "^0.1.0",
     "@stellar/stellar-sdk": "17.4.0",
     "pg": "8.23.1"
   },

@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Keypair } from "@stellar/stellar-sdk";
 import { get, horizonLedger } from "../src/horizon.js";
-import { LedgerUnavailable } from "../src/sep8.js";
+import { LedgerUnavailable } from "../src/types.js";
 
 const issuer = Keypair.random().publicKey();
 const holder = Keypair.random().publicKey();

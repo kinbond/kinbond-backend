@@ -1,6 +1,5 @@
 import { config, issuerKey, loadPolicy } from "../config.js";
-import { Reservations } from "../reservations.js";
-import { horizonLedger } from "../horizon.js";
+import { horizonLedger, Reservations } from "@kinbond/sep8";
 import { openRegistry } from "../openRegistry.js";
 import { setHolderState } from "../issuer-ops.js";
 import { Asset, Keypair } from "@stellar/stellar-sdk";

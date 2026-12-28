@@ -1,6 +1,6 @@
 // Thin Horizon reads. Plain fetch keeps the approval path easy to audit.
 import { toStroops } from "./amount.js";
-import { LedgerUnavailable, type LedgerView, type Trustline } from "./sep8.js";
+import { LedgerUnavailable, type LedgerView, type Trustline } from "./types.js";
 
 interface HorizonBalance {
   asset_type: string;

@@ -22,7 +22,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { serve } from "../src/server.js";
 import { MemoryRegistry } from "../src/registry.js";
-import { horizonLedger, allHolders } from "../src/horizon.js";
+import { horizonLedger, allHolders } from "@kinbond/sep8";
 import { setHolderState } from "../src/issuer-ops.js";
 import { buildCoupons } from "../src/coupons.js";
 import type { Policy } from "../src/policy.js";

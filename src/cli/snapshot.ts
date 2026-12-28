@@ -4,11 +4,10 @@
 import { writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { config, loadPolicy } from "../config.js";
-import { allHolders } from "../horizon.js";
+import { allHolders, fromStroops } from "@kinbond/sep8";
 import { openRegistry } from "../openRegistry.js";
 import { buildCoupons } from "../coupons.js";
 import { closedWindowAt } from "../policy.js";
-import { fromStroops } from "../amount.js";
 
 const { values: a } = parseArgs({
   options: {
