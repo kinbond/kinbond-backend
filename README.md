@@ -57,6 +57,15 @@ residency, lockup, closed register) are in [`src/sep8.ts`](src/sep8.ts), and
 the package's own tests run it for a different asset, an allowlisted
 stablecoin.
 
+## Checking an approval server
+
+[`packages/sep8-check`](packages/sep8-check) (`@kinbond/sep8-check`) probes
+any SEP-8 approval server on testnet for transactions it should never sign:
+it asks for one ordinary transfer, then sends back altered copies of the
+server's own revision (no expiry, an extra issuer operation, another asset,
+a trustline left open, its own signature twice) and reports which come back
+signed. Kinbond's hosted server passes all 17 checks.
+
 ## The rules
 
 | Check | Response |
@@ -191,7 +200,7 @@ have.
 
 ```
 npm ci
-npm test                           # 101 tests, the package's included (Postgres ones run on PGlite, no database needed)
+npm test                           # 109 tests, both packages' included (Postgres ones run on PGlite, no database needed)
 cp config/policy.example.json config/policy.json   # set the issuer and dates
 KINBOND_ISSUER_SECRET=S... npm run serve           # :8008
 ```

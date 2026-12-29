@@ -12,6 +12,11 @@ the interface may still change.
   checks, reservations for unsettled approvals, and the Horizon reads. The
   issuer's rules plug in as functions, and holding limits are per account.
   Tested on its own against a non-bond asset.
+- `@kinbond/sep8-check` (`packages/sep8-check`), a command-line tool and
+  library that probes a SEP-8 approval server on testnet for transactions
+  it should never sign: 13 safety checks, most built from altered copies of the
+  server's own revision, and 4 interoperability checks. No keys needed and
+  nothing is submitted.
 
 ### Changed
 - `src/sep8.ts` now holds only the bond's rules and calls the package. The
