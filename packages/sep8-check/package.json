@@ -1,0 +1,48 @@
+{
+  "name": "@kinbond/sep8-check",
+  "version": "0.1.0",
+  "description": "Probe a SEP-8 approval server for transactions it should never sign",
+  "license": "Apache-2.0",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kinbond/kinbond-backend.git",
+    "directory": "packages/sep8-check"
+  },
+  "homepage": "https://github.com/kinbond/kinbond-backend/tree/main/packages/sep8-check#readme",
+  "bugs": {
+    "url": "https://github.com/kinbond/kinbond-backend/issues"
+  },
+  "keywords": ["stellar", "sep-8", "regulated-assets", "approval-server", "conformance", "security"],
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "sep8-check": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "scripts": {
+    "build": "tsc -p .",
+    "typecheck": "tsc -p . --noEmit",
+    "test": "vitest run",
+    "prepublishOnly": "npm run build && npm test"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "^17.0.0"
+  },
+  "devDependencies": {
+    "@kinbond/sep8": "^0.1.0",
+    "@types/node": "26.6.6",
+    "typescript": "7.0.2",
+    "vitest": "5.1.1"
+  }
+}

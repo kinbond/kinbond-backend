@@ -13,7 +13,7 @@
   "scripts": {
     "build:sep8": "npm run build -w @kinbond/sep8",
     "build": "npm run build:sep8 && tsc -p .",
-    "typecheck": "npm run build:sep8 && tsc -p . --noEmit",
+    "typecheck": "npm run build:sep8 && tsc -p . --noEmit && tsc -p packages/sep8-check --noEmit",
     "serve": "tsx src/cli/serve.ts",
     "snapshot": "tsx src/cli/snapshot.ts",
     "investor": "tsx src/cli/investor.ts",
